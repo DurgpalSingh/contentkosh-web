@@ -96,7 +96,7 @@ function getVoiceKey(voice: SpeechSynthesisVoice): string {
   return voice.voiceURI || `${voice.name}-${voice.lang}`;
 }
 
-/** Renders every page of a PDF blob onto canvases (pdf.js). Shared by content and subjective test viewers. */
+/** Renders PDF pages on demand and prepares audio text progressively with pdf.js. */
 export function PdfCanvasPreview({
   blob,
   url,
@@ -114,6 +114,18 @@ export function PdfCanvasPreview({
   const speechChunksRef = useRef<string[]>([]);
   const speechChunksByPageRef = useRef<string[][]>([]);
   const speechIndexRef = useRef(0);
+  const speechStartPageRef = useRef(1);
+  const speechExtractionCompleteRef = useRef(false);
+  const speechUtteranceActiveRef = useRef(false);
+  const speechSessionRef = useRef(0);
+  const speechStateRef = useRef<'idle' | 'speaking' | 'paused'>('idle');
+  const hasPdfTextRef = useRef(false);
+  const audioPreparationReadyRef = useRef(false);
+  const prepareAudioRef = useRef<((startPage: number, session: number) => void) | null>(null);
+  const initialAudioPreparationRef = useRef<Promise<void>>(Promise.resolve());
+  const initialAudioPreparedThroughRef = useRef(0);
+  const renderPdfPageRef = useRef<((pageNumber: number) => Promise<void>) | null>(null);
+  const zoomRef = useRef(100);
   const highlightSnapshotRef = useRef<PdfTextHighlightSnapshot | null>(null);
   const highlightSavePromiseRef = useRef<Promise<boolean> | null>(null);
   const hasUnsavedHighlightsRef = useRef(false);
@@ -132,6 +144,7 @@ export function PdfCanvasPreview({
   const [documentReady, setDocumentReady] = useState(false);
   const [speechPreparing, setSpeechPreparing] = useState(false);
   const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
+  const [speechWaitingForText, setSpeechWaitingForText] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [speechAvailable, setSpeechAvailable] = useState(true);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -152,6 +165,11 @@ export function PdfCanvasPreview({
     onUnsavedChangesChange?.(hasUnsavedChanges);
   }, [onUnsavedChangesChange]);
 
+  const updateSpeechState = useCallback((nextState: 'idle' | 'speaking' | 'paused') => {
+    speechStateRef.current = nextState;
+    setSpeechState(nextState);
+  }, []);
+
   const availableVoicesByLocale = useMemo(() => {
     const voicesByLocale = new Map<string, SpeechSynthesisVoice[]>();
     for (const language of CONTENT_FILE_VIEWER_PDF_VOICE_LANGUAGES) {
@@ -169,39 +187,52 @@ export function PdfCanvasPreview({
 
   const speakNextChunk = useCallback(() => {
     if (speechIndexRef.current >= speechChunksRef.current.length) {
-      setSpeechState('idle');
+      speechUtteranceActiveRef.current = false;
+      if (!speechExtractionCompleteRef.current) {
+        setSpeechWaitingForText(true);
+        return;
+      }
+      setSpeechWaitingForText(false);
+      updateSpeechState('idle');
+      setSpeechPreparing(false);
       return;
     }
 
+    setSpeechWaitingForText(false);
+    setSpeechPreparing(false);
     const utterance = new window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.UTTERANCE_PROPERTY](
       speechChunksRef.current[speechIndexRef.current]
     );
+    speechUtteranceActiveRef.current = true;
     utterance.rate = speechRateRef.current;
     utterance.voice =
       voicesRef.current.find((voice) => getVoiceKey(voice) === selectedVoiceRef.current) ??
       voicesRef.current.find((voice) => voice.default) ??
       null;
     utterance.onend = () => {
+      speechUtteranceActiveRef.current = false;
       speechIndexRef.current += 1;
       speakNextChunk();
     };
     utterance.onerror = (event) => {
+      speechUtteranceActiveRef.current = false;
       if (speechChunksRef.current.length === 0 || event.error === 'canceled' || event.error === 'interrupted') return;
       setSpeechError('Audio playback stopped. Please try again.');
-      setSpeechState('idle');
+      updateSpeechState('idle');
     };
     window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].speak(utterance);
-  }, []);
+  }, [updateSpeechState]);
 
   const restartCurrentSpeechSection = useCallback((resume: boolean) => {
     if (speechChunksRef.current.length === 0) return;
     window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].cancel();
+    speechUtteranceActiveRef.current = false;
     speakNextChunk();
     if (!resume) {
       window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].pause();
-      setSpeechState('paused');
+      updateSpeechState('paused');
     }
-  }, [speakNextChunk]);
+  }, [speakNextChunk, updateSpeechState]);
 
   const handleSpeechToggle = () => {
     if (!speechAvailable) {
@@ -214,12 +245,12 @@ export function PdfCanvasPreview({
     }
     if (speechState === 'speaking') {
       window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].pause();
-      setSpeechState('paused');
+      updateSpeechState('paused');
       return;
     }
     if (speechState === 'paused') {
       window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].resume();
-      setSpeechState('speaking');
+      updateSpeechState('speaking');
       return;
     }
     if (!hasPdfText) {
@@ -228,25 +259,31 @@ export function PdfCanvasPreview({
     }
 
     const startPage = pageInputDirtyRef.current ? submitPageInput() : currentPage;
-    speechChunksRef.current = speechChunksByPageRef.current
-      .slice(startPage - 1)
-      .flat();
-    if (speechChunksRef.current.length === 0) {
-      setSpeechError('No readable text is available on this or following pages.');
-      return;
-    }
+    speechStartPageRef.current = startPage;
+    speechSessionRef.current += 1;
+    const speechSession = speechSessionRef.current;
+    speechChunksRef.current = [];
     speechIndexRef.current = 0;
+    speechExtractionCompleteRef.current = false;
     setSpeechError(null);
+    setSpeechWaitingForText(true);
+    setSpeechPreparing(true);
     window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].cancel();
-    setSpeechState('speaking');
+    speechUtteranceActiveRef.current = false;
+    updateSpeechState('speaking');
     speakNextChunk();
+    prepareAudioRef.current?.(startPage, speechSession);
   };
 
   const handleSpeechStop = () => {
+    speechSessionRef.current += 1;
     speechChunksRef.current = [];
     speechIndexRef.current = 0;
+    speechUtteranceActiveRef.current = false;
+    setSpeechWaitingForText(false);
+    setSpeechPreparing(false);
     window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY].cancel();
-    setSpeechState('idle');
+    updateSpeechState('idle');
   };
 
   const goToPage = (page: number) => {
@@ -258,6 +295,7 @@ export function PdfCanvasPreview({
     if (target) {
       pendingPageRef.current = null;
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      void renderPdfPageRef.current?.(page);
     } else {
       pendingPageRef.current = page;
     }
@@ -279,7 +317,7 @@ export function PdfCanvasPreview({
 
   const getFitWidthZoom = () => {
     const baseWidth = Number(
-      containerRef.current?.querySelector<HTMLCanvasElement>('canvas')?.dataset.baseWidth
+      containerRef.current?.querySelector<HTMLElement>('.pdf-page-surface')?.dataset.baseWidth
     );
     const availableWidth = (scrollContainerRef.current?.clientWidth ?? 0) - CONTENT_FILE_VIEWER_PDF.horizontalPaddingPx;
     if (!baseWidth || availableWidth <= 0) return 100;
@@ -436,10 +474,17 @@ export function PdfCanvasPreview({
   useEffect(() => {
     let cancelled = false;
     let loadingTask: { destroy: () => Promise<void> } | null = null;
+    let pageRenderObserver: IntersectionObserver | null = null;
+    const renderTasks = new Map<number, { cancel: () => void }>();
+    const renderPromises = new Map<number, Promise<void>>();
+    const pagesInRenderRange = new Set<number>();
     const container = containerRef.current;
 
     setHasPdfText(false);
+    hasPdfTextRef.current = false;
+    audioPreparationReadyRef.current = false;
     setSpeechPreparing(true);
+    setSpeechWaitingForText(false);
     setHighlightSyncError(false);
     setHighlightDataReady(!enableHighlight || !highlightContentId);
     updateUnsavedHighlights(false);
@@ -453,11 +498,19 @@ export function PdfCanvasPreview({
     setDocumentReady(false);
     selectionToolRef.current = null;
     setSelectionTool(null);
-    setSpeechState('idle');
+    updateSpeechState('idle');
     setSpeechError(null);
     speechChunksRef.current = [];
     speechIndexRef.current = 0;
+    speechSessionRef.current += 1;
+    speechStartPageRef.current = 1;
+    speechExtractionCompleteRef.current = false;
+    speechUtteranceActiveRef.current = false;
+    initialAudioPreparedThroughRef.current = 0;
+    initialAudioPreparationRef.current = Promise.resolve();
+    speechChunksByPageRef.current = [];
     pendingPageRef.current = null;
+    prepareAudioRef.current = null;
     container?.replaceChildren();
 
     const renderPdf = async () => {
@@ -529,39 +582,102 @@ export function PdfCanvasPreview({
         if (!blob && !url) throw new Error('A PDF file source is required.');
         const source = blob
           ? { data: await blob.arrayBuffer() }
-          : { url, withCredentials: true };
+          : {
+              url,
+              withCredentials: true,
+              disableStream: true,
+              disableAutoFetch: true,
+              rangeChunkSize: CONTENT_FILE_VIEWER_PDF.rangeChunkSize,
+            };
         const task = pdfjs.getDocument(source);
         loadingTask = task;
         const pdf = await task.promise;
-        const extractedPages: string[][] = [];
         setPageCount(pdf.numPages);
+
+        if (pdf.numPages === 0) {
+          setDocumentReady(true);
+          setSpeechPreparing(false);
+          onReady();
+          return;
+        }
+
+        const pagePromises = new Map<number, ReturnType<typeof pdf.getPage>>();
+        type PdfPage = Awaited<ReturnType<typeof pdf.getPage>>;
+        type PdfPageTextContent = Awaited<ReturnType<PdfPage['getTextContent']>>;
+        const textContentPromises = new Map<number, Promise<PdfPageTextContent>>();
+        const getPdfPage = (pageNumber: number) => {
+          let promise = pagePromises.get(pageNumber);
+          if (!promise) {
+            promise = pdf.getPage(pageNumber);
+            pagePromises.set(pageNumber, promise);
+            void promise.then(
+              () => pagePromises.delete(pageNumber),
+              () => pagePromises.delete(pageNumber)
+            );
+          }
+          return promise;
+        };
+        const getPageTextContent = (
+          pageNumber: number,
+          page: Awaited<ReturnType<typeof pdf.getPage>>
+        ) => {
+          let promise = textContentPromises.get(pageNumber);
+          if (!promise) {
+            promise = page.getTextContent();
+            textContentPromises.set(pageNumber, promise);
+            void promise.then(
+              () => textContentPromises.delete(pageNumber),
+              () => textContentPromises.delete(pageNumber)
+            );
+          }
+          return promise;
+        };
+        const storePageSpeechText = (
+          pageNumber: number,
+          textContent: PdfPageTextContent
+        ): string[] => {
+          const existingChunks = speechChunksByPageRef.current[pageNumber - 1];
+          if (existingChunks !== undefined) return existingChunks;
+          const pageText = textContent.items
+            .map((item) => ('str' in item ? item.str : ''))
+            .filter(Boolean)
+            .join(' ');
+          const chunks = splitSpeechText(pageText);
+          speechChunksByPageRef.current[pageNumber - 1] = chunks;
+          if (chunks.length > 0 && !hasPdfTextRef.current) {
+            hasPdfTextRef.current = true;
+            setHasPdfText(true);
+            if (audioPreparationReadyRef.current) setSpeechPreparing(false);
+          }
+          return chunks;
+        };
+        const getSpeechChunksForPage = async (pageNumber: number): Promise<string[]> => {
+          const existingChunks = speechChunksByPageRef.current[pageNumber - 1];
+          if (existingChunks !== undefined) return existingChunks;
+          const page = await getPdfPage(pageNumber);
+          const textContent = await getPageTextContent(pageNumber, page);
+          const chunks = storePageSpeechText(pageNumber, textContent);
+          if (!renderTasks.has(pageNumber)) page.cleanup();
+          return chunks;
+        };
+
+        const firstPage = await getPdfPage(1);
+        const firstPageViewport = firstPage.getViewport({ scale: CONTENT_FILE_VIEWER_PDF.baseScale });
+        const availableWidth = Math.max(
+          container.clientWidth - CONTENT_FILE_VIEWER_PDF.horizontalPaddingPx,
+          CONTENT_FILE_VIEWER_PDF.minAvailableWidthPx
+        );
+        const initialScale = Math.min(
+          CONTENT_FILE_VIEWER_PDF.maxScale,
+          availableWidth / firstPageViewport.width
+        );
+        const initialViewport = firstPage.getViewport({ scale: initialScale });
+        const initialWidth = Math.floor(initialViewport.width);
+        const initialHeight = Math.floor(initialViewport.height);
+        const pageShells = new Map<number, HTMLElement>();
 
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
           if (cancelled) return;
-
-          const page = await pdf.getPage(pageNumber);
-          let textContent: Awaited<ReturnType<typeof page.getTextContent>> | null = null;
-          let pageText = '';
-          try {
-            textContent = await page.getTextContent();
-            pageText = textContent.items
-              .map((item) => ('str' in item ? item.str : ''))
-              .filter(Boolean)
-              .join(' ');
-          } catch (textError) {
-            console.error('Failed to extract text for PDF audio playback:', textError);
-          }
-          extractedPages.push(splitSpeechText(pageText));
-
-          const baseViewport = page.getViewport({ scale: CONTENT_FILE_VIEWER_PDF.baseScale });
-          const availableWidth = Math.max(
-            container.clientWidth - CONTENT_FILE_VIEWER_PDF.horizontalPaddingPx,
-            CONTENT_FILE_VIEWER_PDF.minAvailableWidthPx
-          );
-          const scale = Math.min(CONTENT_FILE_VIEWER_PDF.maxScale, availableWidth / baseViewport.width);
-          const viewport = page.getViewport({ scale });
-          const outputScale = window.devicePixelRatio || CONTENT_FILE_VIEWER_DEFAULT_DEVICE_PIXEL_RATIO;
-
           const pageShell = document.createElement('div');
           pageShell.className = 'mx-auto mb-6 flex w-fit scroll-mt-3 flex-col gap-2';
           pageShell.dataset.pageNumber = String(pageNumber);
@@ -570,72 +686,241 @@ export function PdfCanvasPreview({
           pageLabel.className = 'text-center text-xs font-medium text-slate-500';
           pageLabel.textContent = CONTENT_FILE_VIEWER_PDF.pageLabel(pageNumber, pdf.numPages);
 
-          const canvas = document.createElement('canvas');
-          const context = canvas.getContext('2d');
-          if (!context) throw new Error('Canvas rendering is not supported.');
+          const pageSurface = document.createElement('div');
+          pageSurface.className = 'pdf-page-surface relative rounded-lg bg-white shadow-md ring-1 ring-slate-200';
+          pageSurface.dataset.baseWidth = String(initialWidth);
+          pageSurface.dataset.baseHeight = String(initialHeight);
+          pageSurface.style.width = `${initialWidth}px`;
+          pageSurface.style.height = `${initialHeight}px`;
+          pageShell.append(pageLabel, pageSurface);
+          container.append(pageShell);
+          pageShells.set(pageNumber, pageShell);
+          if (pendingPageRef.current === pageNumber) {
+            pendingPageRef.current = null;
+            pageShell.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
 
+        const releaseRenderedPage = (pageSurface: HTMLElement) => {
+          const canvas = pageSurface.querySelector('canvas');
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+          pageSurface.replaceChildren();
+          delete pageSurface.dataset.rendered;
+        };
+
+        const renderPageImpl = async (pageNumber: number): Promise<void> => {
+          if (cancelled) return;
+          const pageShell = pageShells.get(pageNumber);
+          const pageSurface = pageShell?.querySelector<HTMLElement>('.pdf-page-surface');
+          if (!pageShell || !pageSurface || pageSurface.dataset.rendered === 'true') return;
+
+          const page = await getPdfPage(pageNumber);
+          if (cancelled || pageSurface.dataset.rendered === 'true') return;
+
+          const baseViewport = page.getViewport({ scale: CONTENT_FILE_VIEWER_PDF.baseScale });
+          const pageAvailableWidth = Math.max(
+            container.clientWidth - CONTENT_FILE_VIEWER_PDF.horizontalPaddingPx,
+            CONTENT_FILE_VIEWER_PDF.minAvailableWidthPx
+          );
+          const scale = Math.min(CONTENT_FILE_VIEWER_PDF.maxScale, pageAvailableWidth / baseViewport.width);
+          const viewport = page.getViewport({ scale });
           const baseWidth = Math.floor(viewport.width);
           const baseHeight = Math.floor(viewport.height);
+          const outputScale = Math.min(
+            window.devicePixelRatio || CONTENT_FILE_VIEWER_DEFAULT_DEVICE_PIXEL_RATIO,
+            CONTENT_FILE_VIEWER_PDF.maxDevicePixelRatio,
+            Math.sqrt(CONTENT_FILE_VIEWER_PDF.maxCanvasPixels / (viewport.width * viewport.height))
+          );
+          pageSurface.dataset.baseWidth = String(baseWidth);
+          pageSurface.dataset.baseHeight = String(baseHeight);
+          pageSurface.style.width = `${Math.round(baseWidth * zoomRef.current / 100)}px`;
+          pageSurface.style.height = `${Math.round(baseHeight * zoomRef.current / 100)}px`;
+
+          const canvas = document.createElement('canvas');
           canvas.width = Math.floor(viewport.width * outputScale);
           canvas.height = Math.floor(viewport.height * outputScale);
-          canvas.style.width = `${baseWidth}px`;
-          canvas.style.height = `${baseHeight}px`;
+          canvas.style.width = `${Math.round(baseWidth * zoomRef.current / 100)}px`;
+          canvas.style.height = `${Math.round(baseHeight * zoomRef.current / 100)}px`;
           canvas.dataset.baseWidth = String(baseWidth);
           canvas.dataset.baseHeight = String(baseHeight);
           canvas.className = 'rounded-lg bg-white shadow-md ring-1 ring-slate-200';
-
-          const pageSurface = document.createElement('div');
-          pageSurface.className = 'pdf-page-surface relative';
-          pageSurface.style.width = `${baseWidth}px`;
-          pageSurface.style.height = `${baseHeight}px`;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Canvas rendering is not supported.');
 
           const textLayerDiv = document.createElement('div');
           textLayerDiv.className = 'pdf-text-layer textLayer';
           textLayerDiv.style.width = `${baseWidth}px`;
           textLayerDiv.style.height = `${baseHeight}px`;
+          textLayerDiv.style.transform = `scale(${zoomRef.current / 100})`;
           textLayerDiv.style.setProperty('--total-scale-factor', String(viewport.scale));
           textLayerDiv.style.setProperty('--scale-round-x', '1px');
           textLayerDiv.style.setProperty('--scale-round-y', '1px');
-
-          pageSurface.append(canvas, textLayerDiv);
-          pageShell.append(pageLabel, pageSurface);
-          container.append(pageShell);
-          if (pendingPageRef.current === pageNumber) {
-            pendingPageRef.current = null;
-            pageShell.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
+          pageSurface.replaceChildren(canvas, textLayerDiv);
+          pageSurface.dataset.rendered = 'true';
 
           context.setTransform(outputScale, 0, 0, outputScale, 0, 0);
-          const renderTasks = [page.render({ canvas, canvasContext: context, viewport }).promise];
-          if (textContent) {
+          const canvasRenderTask = page.render({ canvas, canvasContext: context, viewport });
+          renderTasks.set(pageNumber, canvasRenderTask);
+          try {
+            const textContent = await getPageTextContent(pageNumber, page);
+            storePageSpeechText(pageNumber, textContent);
             const textLayer = new pdfjs.TextLayer({
               textContentSource: textContent,
               container: textLayerDiv,
               viewport,
             });
-            textLayerDiv.style.width = `${baseWidth}px`;
-            textLayerDiv.style.height = `${baseHeight}px`;
-            renderTasks.push(textLayer.render());
+            await Promise.all([canvasRenderTask.promise, textLayer.render()]);
+            if (cancelled || pageSurface.dataset.rendered !== 'true') return;
+            if (savedHighlights) {
+              restorePdfTextHighlights(container, savedHighlights, [pageNumber]);
+            }
+            if (pageNumber === 1) {
+              setDocumentReady(true);
+              onReady();
+            }
+            if (!pagesInRenderRange.has(pageNumber)) {
+              releaseRenderedPage(pageSurface);
+            }
+          } finally {
+            renderTasks.delete(pageNumber);
+            page.cleanup();
           }
-          await Promise.all(renderTasks);
-          if (savedHighlights) {
-            restorePdfTextHighlights(container, savedHighlights, [pageNumber]);
-          }
-          if (pageNumber === 1 && !cancelled) onReady();
-        }
+        };
+        const renderPage = (pageNumber: number): Promise<void> => {
+          const existingRender = renderPromises.get(pageNumber);
+          if (existingRender) return existingRender;
+          const renderPromise = renderPageImpl(pageNumber);
+          renderPromises.set(pageNumber, renderPromise);
+          void renderPromise.then(
+            () => {
+              if (renderPromises.get(pageNumber) === renderPromise) renderPromises.delete(pageNumber);
+            },
+            () => {
+              if (renderPromises.get(pageNumber) === renderPromise) renderPromises.delete(pageNumber);
+            }
+          );
+          return renderPromise;
+        };
+        renderPdfPageRef.current = renderPage;
 
-        if (!cancelled) {
-          speechChunksByPageRef.current = extractedPages;
-          const hasText = extractedPages.some((pageChunks) => pageChunks.length > 0);
-          setHasPdfText(hasText);
-          setSpeechPreparing(false);
-          setDocumentReady(true);
-          if (!hasText) setSpeechError('This PDF does not contain readable text to play as audio.');
-        }
-        if (!cancelled && pdf.numPages === 0) {
-          setDocumentReady(true);
-          onReady();
-        }
+        pageRenderObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
+            if (!pageNumber) continue;
+            if (entry.isIntersecting) {
+              pagesInRenderRange.add(pageNumber);
+              void renderPage(pageNumber).catch((error: unknown) => {
+                if (!cancelled) console.error(`Failed to render PDF page ${pageNumber}:`, error);
+              });
+              continue;
+            }
+
+            pagesInRenderRange.delete(pageNumber);
+            const pageSurface = entry.target.querySelector<HTMLElement>('.pdf-page-surface');
+            if (pageSurface?.dataset.rendered !== 'true') continue;
+            if (!renderTasks.has(pageNumber)) releaseRenderedPage(pageSurface);
+          }
+        }, {
+          root: scrollContainerRef.current,
+          rootMargin: CONTENT_FILE_VIEWER_PDF.renderAheadRootMargin,
+        });
+        for (const pageShell of pageShells.values()) pageRenderObserver.observe(pageShell);
+        pagesInRenderRange.add(1);
+        await renderPage(1);
+
+        const yieldToBrowser = () => new Promise<void>((resolve) => {
+          if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(() => resolve(), {
+              timeout: CONTENT_FILE_VIEWER_PDF.audioExtractionIdleTimeoutMs,
+            });
+          } else {
+            window.setTimeout(resolve, 16);
+          }
+        });
+
+        const prepareInitialAudio = async () => {
+          const initialPageLimit = Math.min(CONTENT_FILE_VIEWER_PDF.initialAudioPages, pdf.numPages);
+          for (let pageNumber = 1; pageNumber <= initialPageLimit; pageNumber += 1) {
+            if (cancelled) return;
+            try {
+              await getSpeechChunksForPage(pageNumber);
+              initialAudioPreparedThroughRef.current = pageNumber;
+            } catch (textError) {
+              if (!cancelled) {
+                console.error(`Failed to prepare PDF audio for page ${pageNumber}:`, textError);
+              }
+            }
+            await yieldToBrowser();
+          }
+          if (cancelled) return;
+          if (speechStateRef.current === 'idle') setSpeechPreparing(false);
+          if (initialAudioPreparedThroughRef.current >= pdf.numPages) {
+            speechExtractionCompleteRef.current = true;
+            if (!hasPdfTextRef.current) {
+              setSpeechError('This PDF does not contain readable text to play as audio.');
+            }
+          }
+        };
+        initialAudioPreparationRef.current = prepareInitialAudio();
+
+        prepareAudioRef.current = (startPage, session) => {
+          void (async () => {
+            await initialAudioPreparationRef.current;
+            if (cancelled || session !== speechSessionRef.current) return;
+            const firstPageToExtract = startPage;
+            for (let pageNumber = firstPageToExtract; pageNumber <= pdf.numPages; pageNumber += 1) {
+              if (
+                cancelled ||
+                session !== speechSessionRef.current ||
+                speechStateRef.current === 'idle'
+              ) return;
+              let chunks: string[];
+              try {
+                chunks = await getSpeechChunksForPage(pageNumber);
+              } catch (textError) {
+                console.error(`Failed to prepare PDF audio for page ${pageNumber}:`, textError);
+                setSpeechError('Audio could not be prepared for this page. Please try again.');
+                setSpeechPreparing(false);
+                updateSpeechState('idle');
+                return;
+              }
+              if (session !== speechSessionRef.current) return;
+              if (chunks.length > 0) {
+                speechChunksRef.current.push(...chunks);
+                if (
+                  speechStateRef.current === 'speaking' &&
+                  !speechUtteranceActiveRef.current
+                ) {
+                  speakNextChunk();
+                }
+              }
+              await yieldToBrowser();
+            }
+            if (cancelled || session !== speechSessionRef.current) return;
+            speechExtractionCompleteRef.current = true;
+            setSpeechPreparing(false);
+            if (speechChunksRef.current.length === 0) {
+              setSpeechError('No readable text is available on this or following pages.');
+              updateSpeechState('idle');
+            } else if (
+              speechStateRef.current === 'speaking' &&
+              !speechUtteranceActiveRef.current
+            ) {
+              speakNextChunk();
+            }
+          })();
+        };
+        audioPreparationReadyRef.current = true;
+        if (hasPdfTextRef.current) setSpeechPreparing(false);
+        void initialAudioPreparationRef.current.catch((error: unknown) => {
+          if (!cancelled) {
+            console.error('Failed to prepare initial PDF audio text:', error);
+            setSpeechPreparing(false);
+          }
+        });
       } catch (err) {
         if (cancelled) return;
         setSpeechPreparing(false);
@@ -648,9 +933,16 @@ export function PdfCanvasPreview({
 
     return () => {
       cancelled = true;
+      renderPdfPageRef.current = null;
+      prepareAudioRef.current = null;
+      pageRenderObserver?.disconnect();
+      for (const renderTask of renderTasks.values()) renderTask.cancel();
+      renderPromises.clear();
       speechChunksRef.current = [];
       speechChunksByPageRef.current = [];
       speechIndexRef.current = 0;
+      speechExtractionCompleteRef.current = true;
+      speechUtteranceActiveRef.current = false;
       window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY]?.cancel();
       loadingTask?.destroy().catch(() => undefined);
       container?.replaceChildren();
@@ -662,42 +954,49 @@ export function PdfCanvasPreview({
     legacyHighlightStorageKey,
     onError,
     onReady,
+    speakNextChunk,
     updateUnsavedHighlights,
+    updateSpeechState,
     url,
   ]);
 
   useEffect(() => {
-    containerRef.current?.querySelectorAll<HTMLCanvasElement>('canvas[data-base-width]').forEach((canvas) => {
-      const baseWidth = Number(canvas.dataset.baseWidth);
-      const baseHeight = Number(canvas.dataset.baseHeight);
+    zoomRef.current = zoom;
+    containerRef.current?.querySelectorAll<HTMLElement>('.pdf-page-surface[data-base-width]').forEach((surface) => {
+      const baseWidth = Number(surface.dataset.baseWidth);
+      const baseHeight = Number(surface.dataset.baseHeight);
       const scaledWidth = Math.round(baseWidth * zoom / 100);
       const scaledHeight = Math.round(baseHeight * zoom / 100);
-      canvas.style.width = `${scaledWidth}px`;
-      canvas.style.height = `${scaledHeight}px`;
-      if (canvas.parentElement) {
-        canvas.parentElement.style.width = `${scaledWidth}px`;
-        canvas.parentElement.style.height = `${scaledHeight}px`;
+      surface.style.width = `${scaledWidth}px`;
+      surface.style.height = `${scaledHeight}px`;
+      const canvas = surface.querySelector<HTMLCanvasElement>('canvas');
+      if (canvas) {
+        canvas.style.width = `${scaledWidth}px`;
+        canvas.style.height = `${scaledHeight}px`;
       }
-      const textLayer = canvas.parentElement?.querySelector<HTMLElement>('.pdf-text-layer');
+      const textLayer = surface.querySelector<HTMLElement>('.pdf-text-layer');
       if (textLayer) textLayer.style.transform = `scale(${zoom / 100})`;
     });
   }, [documentReady, zoom]);
 
   useEffect(() => {
     if (!documentReady || !scrollContainerRef.current || !containerRef.current) return;
-    const observer = new IntersectionObserver(() => {
-      const viewport = scrollContainerRef.current?.getBoundingClientRect();
-      const pages = containerRef.current?.querySelectorAll<HTMLElement>('[data-page-number]');
-      if (!viewport || !pages) return;
+    const visiblePageAreas = new Map<number, number>();
+    const observer = new IntersectionObserver((entries) => {
       let page = 0;
       let largestVisibleArea = 0;
-      for (const target of pages) {
-        const bounds = target.getBoundingClientRect();
-        const visibleWidth = Math.max(0, Math.min(bounds.right, viewport.right) - Math.max(bounds.left, viewport.left));
-        const visibleHeight = Math.max(0, Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top));
-        const visibleArea = visibleWidth * visibleHeight;
+      for (const entry of entries) {
+        const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
+        if (!pageNumber) continue;
+        if (entry.isIntersecting) {
+          visiblePageAreas.set(pageNumber, entry.intersectionRect.width * entry.intersectionRect.height);
+        } else {
+          visiblePageAreas.delete(pageNumber);
+        }
+      }
+      for (const [pageNumber, visibleArea] of visiblePageAreas) {
         if (visibleArea > largestVisibleArea) {
-          page = Number(target.getAttribute('data-page-number'));
+          page = pageNumber;
           largestVisibleArea = visibleArea;
         }
       }
@@ -921,7 +1220,7 @@ export function PdfCanvasPreview({
             className="inline-flex h-10 shrink-0 items-center gap-1"
           >
             <Headphones className="ml-1 h-4 w-4 text-blue-600" aria-hidden="true" />
-            {speechPreparing && (
+            {(speechPreparing || speechWaitingForText) && (
               <span role="status" aria-live="polite" className="inline-flex items-center gap-1 text-xs text-blue-700">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 {CONTENT_FILE_VIEWER_PDF_AUDIO_PREPARING_LABEL}
