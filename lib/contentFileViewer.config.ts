@@ -57,6 +57,7 @@ export type ContentFileViewerMode =
 
 export const CONTENT_FILE_VIEWER_PDF = {
   workerSrc: new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString(),
+  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.0.227/wasm/',
   baseScale: 1,
   maxScale: 1.8,
   maxDevicePixelRatio: 2,

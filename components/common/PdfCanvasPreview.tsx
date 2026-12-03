@@ -340,13 +340,17 @@ export function PdfCanvasPreview({
 
         if (!blob && !url) throw new Error('A PDF file source is required.');
         const source = blob
-          ? { data: await blob.arrayBuffer() }
+          ? {
+              data: await blob.arrayBuffer(),
+              wasmUrl: CONTENT_FILE_VIEWER_PDF.wasmUrl,
+            }
           : {
               url,
               withCredentials: true,
               disableStream: true,
               disableAutoFetch: true,
               rangeChunkSize: CONTENT_FILE_VIEWER_PDF.rangeChunkSize,
+              wasmUrl: CONTENT_FILE_VIEWER_PDF.wasmUrl,
             };
         const task = pdfjs.getDocument(source);
         loadingTask = task;
@@ -485,9 +489,6 @@ export function PdfCanvasPreview({
           canvas.dataset.baseWidth = String(baseWidth);
           canvas.dataset.baseHeight = String(baseHeight);
           canvas.className = 'rounded-lg bg-white shadow-md ring-1 ring-slate-200';
-          const context = canvas.getContext('2d');
-          if (!context) throw new Error('Canvas rendering is not supported.');
-
           const textLayerDiv = document.createElement('div');
           textLayerDiv.className = 'pdf-text-layer textLayer';
           textLayerDiv.style.width = `${baseWidth}px`;
@@ -499,8 +500,13 @@ export function PdfCanvasPreview({
           pageSurface.replaceChildren(canvas, textLayerDiv);
           pageSurface.dataset.rendered = 'true';
 
-          context.setTransform(outputScale, 0, 0, outputScale, 0, 0);
-          const canvasRenderTask = page.render({ canvas, canvasContext: context, viewport });
+          const canvasRenderTask = page.render({
+            canvas,
+            viewport,
+            transform: [outputScale, 0, 0, outputScale, 0, 0],
+            intent: 'display',
+            annotationMode: pdfjs.AnnotationMode.ENABLE,
+          });
           renderTasks.set(pageNumber, canvasRenderTask);
           try {
             const textContent = await getPageTextContent(pageNumber, page);
