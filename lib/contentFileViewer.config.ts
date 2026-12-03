@@ -65,9 +65,7 @@ export const CONTENT_FILE_VIEWER_PDF = {
   horizontalPaddingPx: 32,
   minAvailableWidthPx: 320,
   rangeChunkSize: 65536,
-  initialAudioPages: 3,
   renderAheadRootMargin: '1000px 0px',
-  audioExtractionIdleTimeoutMs: 200,
   pageLabel: (pageNumber: number, pageCount: number) => `Page ${pageNumber} of ${pageCount}`,
   previewLabel: (title: string) => `${title} PDF preview`,
 } as const;
@@ -89,19 +87,6 @@ export const CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL_COPY = {
     ariaLabel: 'Toggle highlight eraser',
     title: 'Turn on, then drag over highlighted text to erase only that part',
   },
-} as const;
-
-export const CONTENT_FILE_VIEWER_PDF_VOICE_LANGUAGES = [
-  { code: 'en-IN', label: 'English (India)' },
-  { code: 'hi-IN', label: 'Hindi (India)' },
-] as const;
-
-export const CONTENT_FILE_VIEWER_PDF_NATURAL_VOICE_MARKERS = ['natural', 'neural'] as const;
-
-export const CONTENT_FILE_VIEWER_PDF_SPEECH_API = {
-  SYNTHESIS_PROPERTY: 'speechSynthesis',
-  UTTERANCE_PROPERTY: 'SpeechSynthesisUtterance',
-  VOICES_CHANGED_EVENT: 'voiceschanged',
 } as const;
 
 export type PdfTextHighlightSnapshot = {
@@ -126,10 +111,6 @@ export const CONTENT_FILE_VIEWER_PDF_HIGHLIGHT = {
   CANCEL_LABEL: 'Cancel',
   SAVE_ERROR_MESSAGE: 'Could not save your highlights. Please try again or discard your changes.',
 } as const;
-
-export const CONTENT_FILE_VIEWER_PDF_AUDIO_PREPARING_LABEL = 'Preparing audio';
-
-export const CONTENT_FILE_VIEWER_PDF_NO_VOICES_LABEL = 'No natural Indian English or Hindi voices available';
 
 export const CONTENT_FILE_VIEWER_IMAGE = {
   previewWidth: 1200,

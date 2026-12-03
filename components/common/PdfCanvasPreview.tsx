@@ -5,14 +5,12 @@ import {
   CONTENT_FILE_VIEWER_DEFAULT_DEVICE_PIXEL_RATIO,
   CONTENT_FILE_VIEWER_PDF,
   CONTENT_FILE_VIEWER_PDF_HIGHLIGHT,
-  CONTENT_FILE_VIEWER_PDF_SPEECH_API,
   CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL,
   type PdfTextHighlightSnapshot,
   type ContentFileViewerPdfSelectionTool,
 } from '@/lib/contentFileViewer.config';
 import { PdfTextHighlightsService } from '@/lib/api/services/PdfTextHighlightsService';
 import { PdfCanvasToolbar } from './PdfCanvasToolbar';
-import { usePdfSpeech } from './usePdfSpeech';
 import {
   applyPdfTextHighlight,
   createPdfTextHighlightSnapshot,
@@ -38,7 +36,7 @@ export type PdfCanvasPreviewProps = {
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 200;
 
-/** Renders PDF pages on demand and prepares audio text progressively with pdf.js. */
+/** Renders PDF pages on demand with pdf.js. */
 export function PdfCanvasPreview({
   blob,
   url,
@@ -71,14 +69,6 @@ export function PdfCanvasPreview({
   const [highlightDataReady, setHighlightDataReady] = useState(!enableHighlight);
   const [hasUnsavedHighlights, setHasUnsavedHighlights] = useState(false);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
-
-  const pdfSpeech = usePdfSpeech();
-  const {
-    cachePdfPageText,
-    configurePdfAudio,
-    resetPdfSpeech,
-    setSpeechPreparing,
-  } = pdfSpeech;
 
   const updateUnsavedHighlights = useCallback((hasUnsavedChanges: boolean) => {
     hasUnsavedHighlightsRef.current = hasUnsavedChanges;
@@ -122,11 +112,6 @@ export function PdfCanvasPreview({
     const availableWidth = (scrollContainerRef.current?.clientWidth ?? 0) - CONTENT_FILE_VIEWER_PDF.horizontalPaddingPx;
     if (!baseWidth || availableWidth <= 0) return 100;
     return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round((availableWidth / baseWidth) * 100)));
-  };
-
-  const handleSpeechToggle = () => {
-    const startPage = pageInputDirtyRef.current ? submitPageInput() : currentPage;
-    pdfSpeech.togglePdfSpeech(startPage);
   };
 
   const toggleSelectionTool = (tool: Exclude<ContentFileViewerPdfSelectionTool, null>) => {
@@ -242,7 +227,6 @@ export function PdfCanvasPreview({
     const pagesInRenderRange = new Set<number>();
     const container = containerRef.current;
 
-    const speechGeneration = resetPdfSpeech();
     setHighlightSyncError(false);
     setHighlightDataReady(!enableHighlight || !highlightContentId);
     updateUnsavedHighlights(false);
@@ -316,15 +300,11 @@ export function PdfCanvasPreview({
 
         if (pdf.numPages === 0) {
           setDocumentReady(true);
-          setSpeechPreparing(false);
           onReady();
           return;
         }
 
         const pagePromises = new Map<number, ReturnType<typeof pdf.getPage>>();
-        type PdfPage = Awaited<ReturnType<typeof pdf.getPage>>;
-        type PdfPageTextContent = Awaited<ReturnType<PdfPage['getTextContent']>>;
-        const textContentPromises = new Map<number, Promise<PdfPageTextContent>>();
         const getPdfPage = (pageNumber: number) => {
           let promise = pagePromises.get(pageNumber);
           if (!promise) {
@@ -336,28 +316,6 @@ export function PdfCanvasPreview({
             );
           }
           return promise;
-        };
-        const getPageTextContent = (
-          pageNumber: number,
-          page: Awaited<ReturnType<typeof pdf.getPage>>
-        ) => {
-          let promise = textContentPromises.get(pageNumber);
-          if (!promise) {
-            promise = page.getTextContent();
-            textContentPromises.set(pageNumber, promise);
-            void promise.then(
-              () => textContentPromises.delete(pageNumber),
-              () => textContentPromises.delete(pageNumber)
-            );
-          }
-          return promise;
-        };
-        const getPdfPageText = (textContent: PdfPageTextContent): string => {
-          const textParts: string[] = [];
-          for (const item of textContent.items) {
-            if ('str' in item && item.str) textParts.push(item.str);
-          }
-          return textParts.join(' ');
         };
 
         const firstPage = await getPdfPage(1);
@@ -466,8 +424,7 @@ export function PdfCanvasPreview({
           });
           renderTasks.set(pageNumber, canvasRenderTask);
           try {
-            const textContent = await getPageTextContent(pageNumber, page);
-            cachePdfPageText(pageNumber, getPdfPageText(textContent), speechGeneration);
+            const textContent = await page.getTextContent();
             const textLayer = new pdfjs.TextLayer({
               textContentSource: textContent,
               container: textLayerDiv,
@@ -531,18 +488,8 @@ export function PdfCanvasPreview({
         for (const pageShell of pageShells.values()) pageRenderObserver.observe(pageShell);
         pagesInRenderRange.add(1);
         await renderPage(1);
-
-        const loadPageText = async (pageNumber: number): Promise<string> => {
-          const page = await getPdfPage(pageNumber);
-          const textContent = await getPageTextContent(pageNumber, page);
-          const pageText = getPdfPageText(textContent);
-          if (!renderTasks.has(pageNumber)) page.cleanup();
-          return pageText;
-        };
-        configurePdfAudio(pdf.numPages, loadPageText, speechGeneration);
       } catch (err) {
         if (cancelled) return;
-        setSpeechPreparing(false);
         console.error('Failed to render PDF preview:', err);
         onError(err);
       }
@@ -557,7 +504,6 @@ export function PdfCanvasPreview({
       pageRenderObserver?.disconnect();
       for (const renderTask of renderTasks.values()) renderTask.cancel();
       renderPromises.clear();
-      window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY]?.cancel();
       loadingTask?.destroy().catch((error: unknown) => {
         console.error('Failed to destroy PDF loading task:', error);
       });
@@ -569,10 +515,6 @@ export function PdfCanvasPreview({
     highlightContentId,
     onError,
     onReady,
-    cachePdfPageText,
-    configurePdfAudio,
-    resetPdfSpeech,
-    setSpeechPreparing,
     updateUnsavedHighlights,
     url,
   ]);
@@ -636,7 +578,6 @@ export function PdfCanvasPreview({
         currentPage={currentPage}
         documentReady={documentReady}
         enableHighlight={enableHighlight}
-        hasPdfText={pdfSpeech.hasPdfText}
         highlightDataReady={highlightDataReady}
         highlightSyncError={highlightSyncError}
         hasUnsavedHighlights={hasUnsavedHighlights}
@@ -644,15 +585,6 @@ export function PdfCanvasPreview({
         pageCount={pageCount}
         pageInput={pageInput}
         selectionTool={selectionTool}
-        speechAvailable={pdfSpeech.speechAvailable}
-        speechError={pdfSpeech.speechError}
-        speechPreparing={pdfSpeech.speechPreparing}
-        speechState={pdfSpeech.speechState}
-        speechWaitingForText={pdfSpeech.speechWaitingForText}
-        speechRate={pdfSpeech.speechRate}
-        selectedVoice={pdfSpeech.selectedVoice}
-        availableVoices={pdfSpeech.availableVoices}
-        availableVoicesByLocale={pdfSpeech.availableVoicesByLocale}
         zoom={zoom}
         fitWidthZoom={getFitWidthZoom()}
         onPageInputChange={(value) => {
@@ -668,10 +600,6 @@ export function PdfCanvasPreview({
         onFitWidth={() => setZoom(getFitWidthZoom())}
         onToggleSelectionTool={toggleSelectionTool}
         onSaveHighlights={() => void saveHighlightChanges()}
-        onSpeechToggle={handleSpeechToggle}
-        onSpeechStop={pdfSpeech.stopPdfSpeech}
-        onVoiceChange={pdfSpeech.changePdfSpeechVoice}
-        onSpeechRateChange={pdfSpeech.changePdfSpeechRate}
       />
 
       <div
