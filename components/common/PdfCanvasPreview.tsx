@@ -28,7 +28,6 @@ export type PdfCanvasPreviewProps = {
   url?: string;
   title: string;
   enableHighlight?: boolean;
-  highlightUserId?: number;
   highlightContentId?: number;
   onUnsavedChangesChange?: (hasUnsavedChanges: boolean) => void;
   onRegisterHighlightSave?: (save: (() => Promise<boolean>) | null) => void;
@@ -45,7 +44,6 @@ export function PdfCanvasPreview({
   url,
   title,
   enableHighlight = false,
-  highlightUserId,
   highlightContentId,
   onUnsavedChangesChange,
   onRegisterHighlightSave,
@@ -73,9 +71,6 @@ export function PdfCanvasPreview({
   const [highlightDataReady, setHighlightDataReady] = useState(!enableHighlight);
   const [hasUnsavedHighlights, setHasUnsavedHighlights] = useState(false);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
-  const legacyHighlightStorageKey = highlightUserId && highlightContentId
-    ? CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.legacyStorageKey(highlightUserId, highlightContentId)
-    : null;
 
   const pdfSpeech = usePdfSpeech();
   const {
@@ -158,15 +153,6 @@ export function PdfCanvasPreview({
           highlightSnapshotRef.current = savedSnapshot;
           updateUnsavedHighlights(false);
         }
-        if (highlightUserId) {
-          try {
-            window.localStorage.removeItem(
-              CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.legacyStorageKey(highlightUserId, highlightContentId)
-            );
-          } catch (storageError) {
-            console.warn('Could not remove migrated local PDF highlights:', storageError);
-          }
-        }
         setHighlightSyncError(false);
         return snapshotIsCurrent;
       } catch (error) {
@@ -185,7 +171,7 @@ export function PdfCanvasPreview({
       }
     });
     return savePromise;
-  }, [enableHighlight, highlightContentId, highlightUserId, updateUnsavedHighlights]);
+  }, [enableHighlight, highlightContentId, updateUnsavedHighlights]);
 
   useEffect(() => {
     onRegisterHighlightSave?.(saveHighlightChanges);
@@ -272,69 +258,40 @@ export function PdfCanvasPreview({
     pendingPageRef.current = null;
     container?.replaceChildren();
 
+    let savedHighlights: PdfTextHighlightSnapshot | null = null;
+    const loadSavedHighlights = async () => {
+      if (!container || !enableHighlight || !highlightContentId) return;
+
+      let snapshot: PdfTextHighlightSnapshot;
+      try {
+        const responseSnapshot = await PdfTextHighlightsService.getPdfTextHighlights(highlightContentId);
+        snapshot = parsePdfTextHighlightSnapshot(
+          JSON.stringify(responseSnapshot),
+          CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION
+        );
+        setHighlightSyncError(false);
+      } catch (error: unknown) {
+        if (cancelled) return;
+        console.error('Failed to load PDF text highlights:', error);
+        snapshot = {
+          version: CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION,
+          pages: {},
+        };
+        setHighlightSyncError(true);
+      }
+
+      if (cancelled) return;
+      savedHighlights = snapshot;
+      highlightSnapshotRef.current = snapshot;
+      setHighlightDataReady(true);
+      updateUnsavedHighlights(false);
+      restorePdfTextHighlights(container, snapshot);
+    };
+
     const renderPdf = async () => {
       if (!container) return;
 
       try {
-        let savedHighlights: PdfTextHighlightSnapshot | null = null;
-        let legacyHighlights: PdfTextHighlightSnapshot | null = null;
-        if (legacyHighlightStorageKey) {
-          try {
-            const serializedLegacyHighlights = window.localStorage.getItem(legacyHighlightStorageKey);
-            if (serializedLegacyHighlights) {
-              legacyHighlights = parsePdfTextHighlightSnapshot(
-                serializedLegacyHighlights,
-                CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION
-              );
-            }
-          } catch (storageError) {
-            console.error('Failed to read local PDF highlights for migration:', storageError);
-            setHighlightSyncError(true);
-          }
-        }
-        if (enableHighlight && highlightContentId) {
-          void PdfTextHighlightsService.getPdfTextHighlights(highlightContentId)
-            .then((responseSnapshot) => {
-              const serverSnapshot = parsePdfTextHighlightSnapshot(
-                JSON.stringify(responseSnapshot),
-                CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION
-              );
-              if (cancelled) return null;
-              const hasServerHighlights = Object.keys(serverSnapshot.pages).length > 0;
-              const snapshot = hasServerHighlights || !legacyHighlights
-                ? serverSnapshot
-                : legacyHighlights;
-              savedHighlights = snapshot;
-              highlightSnapshotRef.current = snapshot;
-              setHighlightDataReady(true);
-              setHighlightSyncError(false);
-              updateUnsavedHighlights(!hasServerHighlights && Boolean(legacyHighlights));
-              restorePdfTextHighlights(container, snapshot);
-              if (hasServerHighlights && legacyHighlightStorageKey) {
-                try {
-                  window.localStorage.removeItem(legacyHighlightStorageKey);
-                } catch (storageError) {
-                  console.warn('Could not remove migrated local PDF highlights:', storageError);
-                }
-              }
-              return snapshot;
-            })
-            .catch((error: unknown) => {
-              if (cancelled) return null;
-              console.error('Failed to load PDF text highlights:', error);
-              const fallbackSnapshot = legacyHighlights ?? {
-                version: CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION,
-                pages: {},
-              };
-              savedHighlights = fallbackSnapshot;
-              highlightSnapshotRef.current = fallbackSnapshot;
-              setHighlightDataReady(true);
-              setHighlightSyncError(true);
-              updateUnsavedHighlights(Boolean(legacyHighlights));
-              restorePdfTextHighlights(container, fallbackSnapshot);
-            });
-        }
-
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = CONTENT_FILE_VIEWER_PDF.workerSrc;
 
@@ -591,6 +548,7 @@ export function PdfCanvasPreview({
       }
     };
 
+    void loadSavedHighlights();
     renderPdf();
 
     return () => {
@@ -600,14 +558,15 @@ export function PdfCanvasPreview({
       for (const renderTask of renderTasks.values()) renderTask.cancel();
       renderPromises.clear();
       window[CONTENT_FILE_VIEWER_PDF_SPEECH_API.SYNTHESIS_PROPERTY]?.cancel();
-      loadingTask?.destroy().catch(() => undefined);
+      loadingTask?.destroy().catch((error: unknown) => {
+        console.error('Failed to destroy PDF loading task:', error);
+      });
       container?.replaceChildren();
     };
   }, [
     blob,
     enableHighlight,
     highlightContentId,
-    legacyHighlightStorageKey,
     onError,
     onReady,
     cachePdfPageText,

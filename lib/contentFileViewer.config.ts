@@ -125,8 +125,6 @@ export const CONTENT_FILE_VIEWER_PDF_HIGHLIGHT = {
   DISCARD_CHANGES_LABEL: 'Discard changes',
   CANCEL_LABEL: 'Cancel',
   SAVE_ERROR_MESSAGE: 'Could not save your highlights. Please try again or discard your changes.',
-  legacyStorageKey: (userId: number, contentId: number) =>
-    `contentkosh:pdf-highlights:v1:user:${userId}:content:${contentId}`,
 } as const;
 
 export const CONTENT_FILE_VIEWER_PDF_AUDIO_PREPARING_LABEL = 'Preparing audio';

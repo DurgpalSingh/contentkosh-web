@@ -91,7 +91,6 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
   const hasUnsavedHighlightChangesRef = useRef(false);
   const saveHighlightChangesRef = useRef<(() => Promise<boolean>) | null>(null);
   const isStudent = useAuthStore((state) => state.user?.role === 'STUDENT');
-  const highlightUserId = useAuthStore((state) => state.user?.id);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const fileKind = useMemo(() => getFileKind(content), [content]);
@@ -371,7 +370,6 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
               url={fileUrl}
               title={content.title || 'Content file'}
               enableHighlight={isStudent && Boolean(content.id)}
-              highlightUserId={isStudent ? highlightUserId : undefined}
               highlightContentId={isStudent ? content.id : undefined}
               onUnsavedChangesChange={handleUnsavedHighlightChangesChange}
               onRegisterHighlightSave={handleRegisterHighlightSave}
