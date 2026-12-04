@@ -57,10 +57,15 @@ export type ContentFileViewerMode =
 
 export const CONTENT_FILE_VIEWER_PDF = {
   workerSrc: new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString(),
+  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.0.227/wasm/',
   baseScale: 1,
   maxScale: 1.8,
+  maxDevicePixelRatio: 2,
+  maxCanvasPixels: 6000000,
   horizontalPaddingPx: 32,
   minAvailableWidthPx: 320,
+  rangeChunkSize: 65536,
+  renderAheadRootMargin: '1000px 0px',
   pageLabel: (pageNumber: number, pageCount: number) => `Page ${pageNumber} of ${pageCount}`,
   previewLabel: (title: string) => `${title} PDF preview`,
 } as const;
@@ -84,20 +89,28 @@ export const CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL_COPY = {
   },
 } as const;
 
-export const CONTENT_FILE_VIEWER_PDF_VOICE_LANGUAGES = [
-  { code: 'en-GB', label: 'English (UK)' },
-  { code: 'en-US', label: 'English (US)' },
-  { code: 'en-IN', label: 'English (India)' },
-  { code: 'hi-IN', label: 'Hindi' },
-] as const;
+export type PdfTextHighlightSnapshot = {
+  version: number;
+  pages: Record<string, {
+    textHash: string;
+    ranges: Array<{ start: number; end: number }>;
+  }>;
+};
 
-export const CONTENT_FILE_VIEWER_PDF_SPEECH_API = {
-  SYNTHESIS_PROPERTY: 'speechSynthesis',
-  UTTERANCE_PROPERTY: 'SpeechSynthesisUtterance',
-  VOICES_CHANGED_EVENT: 'voiceschanged',
+export const CONTENT_FILE_VIEWER_PDF_HIGHLIGHT = {
+  VERSION: 1,
+  LOADING_LABEL: 'Loading saved highlights',
+  ERROR_MESSAGE: 'PDF highlights could not be synchronized with the server. Please try again.',
+  SAVE_BUTTON_LABEL: 'Save highlights',
+  SAVING_LABEL: 'Saving highlights...',
+  UNSAVED_LABEL: 'Unsaved',
+  UNSAVED_DIALOG_TITLE: 'Unsaved PDF highlights',
+  UNSAVED_DIALOG_MESSAGE: 'Save your changes before closing? If you discard, your unsaved highlight changes will be lost.',
+  SAVE_AND_CLOSE_LABEL: 'Save and close',
+  DISCARD_CHANGES_LABEL: 'Discard changes',
+  CANCEL_LABEL: 'Cancel',
+  SAVE_ERROR_MESSAGE: 'Could not save your highlights. Please try again or discard your changes.',
 } as const;
-
-export const CONTENT_FILE_VIEWER_PDF_NO_VOICES_LABEL = 'No English or Hindi voices available';
 
 export const CONTENT_FILE_VIEWER_IMAGE = {
   previewWidth: 1200,
