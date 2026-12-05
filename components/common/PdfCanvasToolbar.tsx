@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Eraser,
   Highlighter,
   Loader2,
@@ -18,6 +19,8 @@ import {
 } from '@/lib/contentFileViewer.config';
 
 type PdfCanvasToolbarProps = {
+  /** When provided, shows an arrow at the right end that collapses the toolbar. */
+  onCollapse?: () => void;
   currentPage: number;
   documentReady: boolean;
   enableHighlight: boolean;
@@ -45,6 +48,7 @@ const MAX_ZOOM = 200;
 const ZOOM_STEP = 10;
 
 export function PdfCanvasToolbar({
+  onCollapse,
   currentPage,
   documentReady,
   enableHighlight,
@@ -67,8 +71,8 @@ export function PdfCanvasToolbar({
   onSaveHighlights,
 }: PdfCanvasToolbarProps) {
   return (
-    <div className="z-10 shrink-0 border-b border-slate-200 bg-white shadow-sm">
-      <div className="mx-auto flex w-full max-w-6xl flex-nowrap items-center justify-start gap-2 overflow-x-auto px-4 py-2 sm:px-5">
+    <div className="z-10 flex shrink-0 items-center border-b border-slate-200 bg-white shadow-sm">
+      <div className="mx-auto flex min-w-0 flex-1 max-w-6xl flex-nowrap items-center justify-start gap-2 overflow-x-auto px-4 py-2 sm:px-5">
         <div role="group" aria-label="Page navigation" className="inline-flex shrink-0 items-center">
           <Button
             type="button"
@@ -258,6 +262,19 @@ export function PdfCanvasToolbar({
           </div>
         )}
       </div>
+      {onCollapse && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onCollapse}
+          aria-label="Hide toolbar"
+          title="Hide toolbar"
+          className="mr-2 h-8 w-8 shrink-0 rounded-full text-slate-600"
+        >
+          <ChevronUp className="h-4 w-4" strokeWidth={2.25} />
+        </Button>
+      )}
     </div>
   );
 }
