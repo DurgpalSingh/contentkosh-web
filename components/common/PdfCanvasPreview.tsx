@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   CONTENT_FILE_VIEWER_DEFAULT_DEVICE_PIXEL_RATIO,
   CONTENT_FILE_VIEWER_PDF,
@@ -26,6 +27,8 @@ export type PdfCanvasPreviewProps = {
   url?: string;
   title: string;
   enableHighlight?: boolean;
+  /** When true, the toolbar can be collapsed to give the PDF more room. */
+  isFullscreen?: boolean;
   highlightContentId?: number;
   onUnsavedChangesChange?: (hasUnsavedChanges: boolean) => void;
   onRegisterHighlightSave?: (save: (() => Promise<boolean>) | null) => void;
@@ -42,6 +45,7 @@ export function PdfCanvasPreview({
   url,
   title,
   enableHighlight = false,
+  isFullscreen = false,
   highlightContentId,
   onUnsavedChangesChange,
   onRegisterHighlightSave,
@@ -69,6 +73,13 @@ export function PdfCanvasPreview({
   const [highlightDataReady, setHighlightDataReady] = useState(!enableHighlight);
   const [hasUnsavedHighlights, setHasUnsavedHighlights] = useState(false);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
+  const [isToolbarCollapsed, setIsToolbarCollapsed] = useState(false);
+  const isToolbarVisible = !(isFullscreen && isToolbarCollapsed);
+
+  // Always start expanded when entering or leaving full screen.
+  useEffect(() => {
+    setIsToolbarCollapsed(false);
+  }, [isFullscreen]);
 
   const updateUnsavedHighlights = useCallback((hasUnsavedChanges: boolean) => {
     hasUnsavedHighlightsRef.current = hasUnsavedChanges;
@@ -175,12 +186,12 @@ export function PdfCanvasPreview({
     const selectionRoot = affectedPages.length === 1
       ? root.querySelector<HTMLElement>(`[data-page-number="${affectedPages[0]}"]`) ?? root
       : root;
-    if (tool === CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL.HIGHLIGHT) {
-      applyPdfTextHighlight(range, selectionRoot);
-    } else {
-      removePdfTextHighlight(range, selectionRoot);
-    }
+    const changedCount = tool === CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL.HIGHLIGHT
+      ? applyPdfTextHighlight(range, selectionRoot)
+      : removePdfTextHighlight(range, selectionRoot);
     selection.removeAllRanges();
+    // Nothing was highlighted/erased (e.g. already highlighted text), so there is nothing to save.
+    if (changedCount === 0) return;
 
     const currentSnapshot = highlightSnapshotRef.current ?? {
       version: CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION,
@@ -573,8 +584,21 @@ export function PdfCanvasPreview({
   }, [documentReady]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-slate-100" aria-label={CONTENT_FILE_VIEWER_PDF.previewLabel(title)}>
+    <div className="relative flex h-full min-h-0 flex-col bg-slate-100" aria-label={CONTENT_FILE_VIEWER_PDF.previewLabel(title)}>
+      {isFullscreen && !isToolbarVisible && (
+        <button
+          type="button"
+          onClick={() => setIsToolbarCollapsed(false)}
+          aria-label="Show toolbar"
+          title="Show toolbar"
+          className="absolute right-4 top-0 z-20 flex h-6 w-10 items-center justify-center rounded-b-lg border border-t-0 border-slate-200 bg-white/95 text-slate-600 shadow-md transition hover:bg-slate-50 hover:text-slate-900"
+        >
+          <ChevronDown className="h-4 w-4" strokeWidth={2.25} />
+        </button>
+      )}
+      {isToolbarVisible && (
       <PdfCanvasToolbar
+        onCollapse={isFullscreen ? () => setIsToolbarCollapsed(true) : undefined}
         currentPage={currentPage}
         documentReady={documentReady}
         enableHighlight={enableHighlight}
@@ -601,6 +625,7 @@ export function PdfCanvasPreview({
         onToggleSelectionTool={toggleSelectionTool}
         onSaveHighlights={() => void saveHighlightChanges()}
       />
+      )}
 
       <div
         ref={scrollContainerRef}
