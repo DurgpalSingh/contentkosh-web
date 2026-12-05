@@ -369,6 +369,7 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
             <PdfCanvasPreview
               url={fileUrl}
               title={content.title || 'Content file'}
+              isFullscreen={isFullscreen}
               enableHighlight={isStudent && Boolean(content.id)}
               highlightContentId={isStudent ? content.id : undefined}
               onUnsavedChangesChange={handleUnsavedHighlightChangesChange}
