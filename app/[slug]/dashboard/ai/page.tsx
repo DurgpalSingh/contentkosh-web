@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Bot, Loader2, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertCircle, Bot, FileText, Loader2, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { BatchesService, AiService, Batch, AIChatResponse } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -23,6 +23,13 @@ const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error !== 'object' || error === null) return undefined;
   const status = (error as Record<string, unknown>).status;
   return typeof status === 'number' ? status : undefined;
+};
+
+// The agent's `source` is the uploaded document's file name; fall back to the extracted title.
+const getSourceLabel = (chat: AIChatResponse): string | null => {
+  const name = chat.source?.source || chat.source?.title;
+  if (!name) return null;
+  return chat.source?.page ? `${name}, page ${chat.source.page}` : name;
 };
 
 export default function ContentkoshAiPage() {
@@ -206,21 +213,20 @@ export default function ContentkoshAiPage() {
   const hasCourses = batches.length > 0;
 
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-4 sm:gap-5">
-      <header className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-cyan-50 p-4 sm:p-6">
-        <div className="flex items-start gap-3">
-          <div className="rounded-xl border border-cyan-100 bg-cyan-50 p-2 text-cyan-700">
-            <Bot className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Contentkosh AI</h1>
-            <p className="mt-1 text-sm text-slate-600">Ask questions from your enrolled course content.</p>
-          </div>
+    // 8rem = sticky top bar (4rem) + main vertical padding (4rem); keeps the composer pinned while only messages scroll.
+    <div className="mx-auto flex h-[calc(100dvh-8rem)] min-h-0 w-full max-w-4xl flex-col overflow-hidden">
+      <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 pb-3">
+        <div className="rounded-xl border border-cyan-100 bg-cyan-50 p-2 text-cyan-700">
+          <Bot className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Contentkosh AI</h1>
+          <p className="truncate text-xs text-slate-600 sm:text-sm">Ask questions from your enrolled course content.</p>
         </div>
       </header>
 
       {!hasCourses ? (
-        <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+        <div className="flex flex-1 items-center justify-center p-6 text-center">
           <div>
             <Sparkles className="mx-auto h-9 w-9 text-slate-400" />
             <h2 className="mt-3 text-base font-semibold text-slate-900">No enrolled courses found</h2>
@@ -229,126 +235,126 @@ export default function ContentkoshAiPage() {
         </div>
       ) : (
         <>
-          <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 bg-slate-50/70 shadow-sm">
-            <div className="min-h-88 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-              {loadingChats ? (
-                <div className="flex h-full min-h-72 items-center justify-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-cyan-600" />
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1 py-5 sm:px-3">
+            {loadingChats ? (
+              <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-cyan-600" />
+              </div>
+            ) : chats.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-center">
+                <div>
+                  <Sparkles className="mx-auto h-9 w-9 text-cyan-600" />
+                  <h2 className="mt-3 text-base font-semibold text-slate-900">Start with a question</h2>
+                  <p className="mt-1 max-w-md text-sm text-slate-500">
+                    Ask about uploaded PDF content from your enrolled courses.
+                  </p>
                 </div>
-              ) : chats.length === 0 ? (
-                <div className="flex h-full min-h-72 items-center justify-center text-center">
-                  <div>
-                    <Sparkles className="mx-auto h-9 w-9 text-cyan-600" />
-                    <h2 className="mt-3 text-base font-semibold text-slate-900">Start with a question</h2>
-                    <p className="mt-1 max-w-md text-sm text-slate-500">
-                      Ask about uploaded PDF content from your enrolled courses.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                chats.map((chat) => (
-                  <div key={chat.id} className="space-y-4">
-                    <article className="flex justify-end">
-                      <div className="flex w-full max-w-[88%] items-end justify-end gap-2 sm:max-w-[76%]">
-                        <div className="rounded-2xl bg-cyan-600 px-4 py-3 text-sm text-white shadow-sm">
-                          <p className="whitespace-pre-wrap break-normal leading-6">{chat.userMessage}</p>
-                        </div>
-                        {chat.status !== 'PENDING' ? (
-                          <button
-                            onClick={() => handleDeleteChat(chat.id)}
-                            className="shrink-0 text-slate-400 hover:text-red-600 transition-colors"
-                            title="Delete this chat"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                      </div>
-                    </article>
+              </div>
+            ) : (
+              chats.map((chat) => (
+                <div key={chat.id} className="space-y-5">
+                  <article className="group flex items-center justify-end gap-2">
+                    {chat.status !== 'PENDING' ? (
+                      <button
+                        onClick={() => handleDeleteChat(chat.id)}
+                        className="shrink-0 text-slate-400 opacity-0 transition hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100"
+                        title="Delete this chat"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    <div className="max-w-[85%] rounded-3xl bg-slate-100 px-4 py-2.5 text-sm text-slate-900 sm:max-w-[75%]">
+                      <p className="whitespace-pre-wrap break-words leading-6">{chat.userMessage}</p>
+                    </div>
+                  </article>
 
-                    <article className="flex justify-start">
+                  <article className="flex items-start gap-3">
+                    <div className="mt-0.5 shrink-0 rounded-full border border-cyan-100 bg-cyan-50 p-1.5 text-cyan-700">
+                      <Bot className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1 text-sm text-slate-800">
                       {chat.status === 'PENDING' ? (
-                        <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
+                        <div className="inline-flex items-center gap-2 py-1.5 text-slate-500">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           Thinking...
                         </div>
                       ) : chat.status === 'FAILED' ? (
-                        <div className="inline-flex max-w-[88%] items-start gap-2 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-sm sm:max-w-[76%]">
+                        <div className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-red-700">
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                           <p className="whitespace-pre-wrap leading-6">
                             {chat.errorMessage || 'Contentkosh AI could not answer right now'}
                           </p>
                         </div>
                       ) : (
-                        <div className="max-w-[88%] rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm sm:max-w-[76%]">
-                          <p className="whitespace-pre-wrap break-normal leading-6">
+                        <>
+                          <p className="whitespace-pre-wrap break-words leading-6">
                             {chat.assistantResponse || 'No answer was returned.'}
                           </p>
-                          {chat.source?.source ? (
-                            <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">
-                              Source: {chat.source.title || chat.source.source}
-                              {chat.source.page ? `, page ${chat.source.page}` : ''}
+                          {getSourceLabel(chat) ? (
+                            <p className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600">
+                              <FileText className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{getSourceLabel(chat)}</span>
                             </p>
                           ) : null}
-                        </div>
+                        </>
                       )}
-                    </article>
-                  </div>
-                ))
-              )}
-
-              {submitting ? (
-                <div className="flex justify-start">
-                  <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending...
-                  </div>
+                    </div>
+                  </article>
                 </div>
-              ) : null}
-              <div ref={messagesEndRef} />
-            </div>
+              ))
+            )}
 
-            {error ? (
-              <div className="border-t border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-            ) : null}
-
-            <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-3 sm:p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <Textarea
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Ask a question..."
-                  maxLength={1000}
-                  className="min-h-21 resize-none border-slate-300 focus-visible:ring-cyan-500"
-                  disabled={sending}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                />
-                <Button
-                  type="submit"
-                  disabled={sending || !query.trim()}
-                  className="h-11 shrink-0 bg-cyan-600 px-4 text-white hover:bg-cyan-700"
-                >
-                  {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Send
-                </Button>
-                {pendingChatId !== undefined ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancel}
-                    className="h-11 shrink-0 border-slate-300 text-slate-700 hover:bg-slate-100"
-                  >
-                    <X className="mr-2 h-4 w-4" />
-                    Cancel
-                  </Button>
-                ) : null}
+            {submitting ? (
+              <div className="flex items-center gap-2 pl-10 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Sending...
               </div>
-            </form>
-          </section>
+            ) : null}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {error ? (
+            <div className="shrink-0 rounded-xl border border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="shrink-0 bg-white pt-3">
+            <div className="flex items-end gap-2 rounded-3xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-cyan-500">
+              <Textarea
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Ask a question..."
+                maxLength={1000}
+                rows={1}
+                className="max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:ring-0"
+                disabled={sending}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+              />
+              {pendingChatId !== undefined ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCancel}
+                  className="h-10 shrink-0 rounded-full border-slate-300 px-3 text-slate-700 hover:bg-slate-100"
+                  title="Cancel question"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              ) : null}
+              <Button
+                type="submit"
+                disabled={sending || !query.trim()}
+                className="h-10 w-10 shrink-0 rounded-full bg-cyan-600 p-0 text-white hover:bg-cyan-700"
+                title="Send"
+              >
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </div>
+          </form>
         </>
       )}
     </div>

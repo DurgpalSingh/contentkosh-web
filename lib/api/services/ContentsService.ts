@@ -213,4 +213,32 @@ export class ContentsService {
             },
         });
     }
+
+    /**
+     * Retry a failed AI Agent upload for a PDF
+     * @param contentId Content ID
+     * @returns any Upload restarted
+     * @throws ApiError
+     */
+    public static postApiContentsRetryAgentUpload({
+        contentId,
+    }: {
+        /** Content ID */
+        contentId: number,
+    }): CancelablePromise<(ApiResponse & {
+        data?: Content;
+    })> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/contents/{contentId}/retry-agent-upload',
+            path: {
+                'contentId': contentId,
+            },
+            errors: {
+                400: `Content is not a failed PDF upload`,
+                403: `Insufficient permissions`,
+                404: `Content not found`,
+            },
+        });
+    }
 }

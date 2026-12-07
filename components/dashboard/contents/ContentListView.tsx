@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Edit, Eye, MoreVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Edit, Eye, MoreVertical, RotateCw, Trash2 } from 'lucide-react';
 import { Content } from '@/lib/api';
 import { formatContentBytes, getContentTypeMeta } from './contentDisplay';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -16,6 +16,7 @@ interface ContentListViewProps {
   onView: (content: Content) => void;
   onEdit?: (content: Content) => void;
   onDelete?: (content: Content) => void;
+  onRetryAgentUpload?: (content: Content) => void;
 }
 
 const formatModifiedDate = (date?: string) =>
@@ -54,7 +55,7 @@ const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = {
  * Windows Explorer "Details"-style list of contents.
  * Click a column header to sort; select a row or click its name to open it.
  */
-export function ContentListView({ className, contents, onView, onEdit, onDelete }: ContentListViewProps) {
+export function ContentListView({ className, contents, onView, onEdit, onDelete, onRetryAgentUpload }: ContentListViewProps) {
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [selectedId, setSelectedId] = useState<number | undefined>(undefined);
@@ -115,7 +116,7 @@ export function ContentListView({ className, contents, onView, onEdit, onDelete 
               {renderHeader('size', 'Size', 'w-20 sm:w-24')}
               {renderHeader('subject', 'Subject', 'hidden w-40 lg:table-cell')}
               {renderHeader('uploader', 'Uploaded by', 'hidden w-40 xl:table-cell')}
-              <th scope="col" className={`${hasActions ? 'w-24' : 'w-12'} px-3 py-2`}>
+              <th scope="col" className={`${hasActions ? 'w-28' : 'w-12'} px-3 py-2`}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -196,6 +197,17 @@ export function ContentListView({ className, contents, onView, onEdit, onDelete 
                       >
                         <Eye className="h-4 w-4" />
                       </button>
+                      {onRetryAgentUpload && content.agentUploadStatus === 'FAILED' && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); onRetryAgentUpload(content); }}
+                          className="rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                          aria-label={`Retry AI Agent upload for ${title}`}
+                          title={content.agentUploadError || 'Retry AI Agent upload'}
+                        >
+                          <RotateCw className="h-4 w-4" />
+                        </button>
+                      )}
                       {hasActions && (
                         <Popover>
                           <PopoverTrigger asChild>

@@ -271,6 +271,24 @@ export default function ContentsPage() {
     setIsDeleteOpen(true);
   }, [isStudent]);
 
+  const handleRetryAgentUpload = useCallback(async (c: Content) => {
+    if (isStudent || !c.id) return;
+    try {
+      const response = await ContentsService.postApiContentsRetryAgentUpload({ contentId: c.id });
+      const updatedContent = response.data ?? { ...c, agentUploadStatus: Content.agentUploadStatus.PENDING, agentUploadError: undefined };
+      agentStatusesRef.current.set(c.id, updatedContent.agentUploadStatus ?? 'PENDING');
+      setContents((current) => {
+        const updated = current.map((item) => (item.id === c.id ? updatedContent : item));
+        if (selectedBatchId) contentsByBatchIdRef.current.set(selectedBatchId, updated);
+        return updated;
+      });
+      toast.success(`Retrying AI Agent upload for "${c.title}"`);
+    } catch (retryError) {
+      console.error('Failed to retry AI Agent upload:', retryError);
+      toast.error(retryError instanceof Error ? retryError.message : 'Failed to retry AI Agent upload');
+    }
+  }, [isStudent, selectedBatchId]);
+
   const confirmDelete = useCallback(async () => {
     if (!selectedContent?.id) throw new Error('No content selected for deletion');
     await ContentsService.deleteApiContents({ contentId: selectedContent.id });
@@ -409,6 +427,7 @@ export default function ContentsPage() {
             onView={handleView}
             onEdit={!isStudent ? handleEdit : undefined}
             onDelete={!isStudent ? handleDelete : undefined}
+            onRetryAgentUpload={!isStudent ? handleRetryAgentUpload : undefined}
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -419,6 +438,7 @@ export default function ContentsPage() {
                 onView={handleView}
                 onEdit={!isStudent ? handleEdit : undefined}
                 onDelete={!isStudent ? handleDelete : undefined}
+                onRetryAgentUpload={!isStudent ? handleRetryAgentUpload : undefined}
               />
             ))}
           </div>

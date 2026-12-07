@@ -1,6 +1,6 @@
 'use client';
 
-import { Edit, Trash2, Eye, FileText, FileImage, Calendar, HardDrive, User, BookOpen, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Edit, Trash2, Eye, FileText, FileImage, Calendar, HardDrive, User, BookOpen, Loader2, CheckCircle2, AlertCircle, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OverviewCard, OverviewCardMenuItem } from '@/components/common/OverviewCard';
 import { Content } from '@/lib/api';
@@ -11,9 +11,10 @@ interface ContentGridCardProps {
   onView: (content: Content) => void;
   onEdit?: (content: Content) => void;
   onDelete?: (content: Content) => void;
+  onRetryAgentUpload?: (content: Content) => void;
 }
 
-export function ContentGridCard({ content, onView, onEdit, onDelete }: ContentGridCardProps) {
+export function ContentGridCard({ content, onView, onEdit, onDelete, onRetryAgentUpload }: ContentGridCardProps) {
   const menuItems: OverviewCardMenuItem[] = [];
   if (onEdit) {
     menuItems.push({ label: 'Edit', icon: Edit, onClick: () => onEdit(content) });
@@ -88,6 +89,17 @@ export function ContentGridCard({ content, onView, onEdit, onDelete }: ContentGr
             <Eye className="h-4 w-4 mr-2" />
             View File
           </Button>
+          {onRetryAgentUpload && agentUploadStatus === 'FAILED' ? (
+            <Button
+              variant="outline"
+              className="border-red-200 text-red-700 hover:border-red-400 hover:bg-red-50"
+              onClick={() => onRetryAgentUpload(content)}
+              title={content.agentUploadError || 'Retry uploading this PDF to the AI Agent'}
+            >
+              <RotateCw className="h-4 w-4 mr-2" />
+              Retry
+            </Button>
+          ) : null}
         </div>
       }
     >
