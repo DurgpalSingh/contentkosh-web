@@ -83,8 +83,9 @@
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='4.5'%3E%3Cpath d='m9 11-6 6v3h9l3-3'/%3E%3Cpath d='m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4'/%3E%3C/g%3E%3Cg stroke='%23b45309' stroke-width='2'%3E%3Cpath d='m9 11-6 6v3h9l3-3'/%3E%3Cpath d='m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4'/%3E%3C/g%3E%3C/svg%3E") 3 21, text;
 }
 
+/* The live preview band is drawn instead (see paintPdfDragPreview). */
 .pdf-highlighter-active .pdf-text-layer ::selection {
-  background: rgb(250 204 21 / 70%);
+  background: transparent;
 }
 
 /* Eraser mode: only highlighted text can be selected, everything else is inert. */
@@ -101,13 +102,30 @@
 }
 
 .pdf-eraser-active .pdf-text-layer ::selection {
-  background: rgb(248 113 113 / 55%);
+  background: transparent;
 }
 
 .pdf-text-layer mark.pdf-text-highlight {
-  border-radius: 2px;
-  background: rgb(253 224 71 / 85%);
+  background: transparent;
   color: transparent;
+}
+
+/* Highlights are painted as one band per line (see repaintPdfHighlightOverlays). */
+.pdf-text-layer .pdf-highlight-overlay,
+.pdf-text-layer .pdf-drag-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pdf-text-layer .pdf-highlight-band {
+  position: absolute;
+  border-radius: 2px;
+  background: rgb(253 224 71 / 60%);
+}
+
+.pdf-text-layer .pdf-highlight-band--erase {
+  background: rgb(248 113 113 / 45%);
 }
 
 @theme inline {

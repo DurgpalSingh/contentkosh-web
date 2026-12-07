@@ -14,9 +14,18 @@ import { PdfTextHighlightsService } from '@/lib/api/services/PdfTextHighlightsSe
 import { PdfCanvasToolbar } from './PdfCanvasToolbar';
 import {
   applyPdfTextHighlight,
+  clearPdfDragPreview,
+  clearPdfTextHighlights,
   createPdfTextHighlightSnapshot,
   getPdfTextSelectionPageNumbers,
+  getTextNodesInDragArea,
+  highlightTextNodes,
+  PDF_DRAG_SELECTION_MIN_DISTANCE_PX,
+  repaintPdfHighlightOverlays,
+  unhighlightTextNodes,
+  type PdfDragPoint,
   isPdfTextSelection,
+  paintPdfDragPreview,
   parsePdfTextHighlightSnapshot,
   removePdfTextHighlight,
   restorePdfTextHighlights,
@@ -35,6 +44,9 @@ export type PdfCanvasPreviewProps = {
   onReady: () => void;
   onError: (error?: unknown) => void;
 };
+
+// Each entry is a small page->ranges snapshot, so a deep history stays cheap.
+const MAX_HIGHLIGHT_HISTORY = 50;
 
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 200;
@@ -62,6 +74,10 @@ export function PdfCanvasPreview({
   const pageInputDirtyRef = useRef(false);
   const pendingPageRef = useRef<number | null>(null);
   const selectionToolRef = useRef<ContentFileViewerPdfSelectionTool>(null);
+  const dragStartRef = useRef<PdfDragPoint | null>(null);
+  const undoStackRef = useRef<PdfTextHighlightSnapshot[]>([]);
+  const redoStackRef = useRef<PdfTextHighlightSnapshot[]>([]);
+  const savedSnapshotJsonRef = useRef('');
 
   const [pageCount, setPageCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -73,6 +89,7 @@ export function PdfCanvasPreview({
   const [highlightDataReady, setHighlightDataReady] = useState(!enableHighlight);
   const [hasUnsavedHighlights, setHasUnsavedHighlights] = useState(false);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const [isToolbarCollapsed, setIsToolbarCollapsed] = useState(false);
   const isToolbarVisible = !(isFullscreen && isToolbarCollapsed);
 
@@ -86,6 +103,42 @@ export function PdfCanvasPreview({
     setHasUnsavedHighlights(hasUnsavedChanges);
     onUnsavedChangesChange?.(hasUnsavedChanges);
   }, [onUnsavedChangesChange]);
+
+  const syncHistoryState = useCallback(() => {
+    setHistoryState({
+      canUndo: undoStackRef.current.length > 0,
+      canRedo: redoStackRef.current.length > 0,
+    });
+  }, []);
+
+  /** Swaps in another snapshot and repaints only the pages currently rendered; other pages repaint when rendered. */
+  const showHighlightSnapshot = useCallback((snapshot: PdfTextHighlightSnapshot) => {
+    const root = containerRef.current;
+    highlightSnapshotRef.current = snapshot;
+    if (root) {
+      clearPdfTextHighlights(root);
+      restorePdfTextHighlights(root, snapshot);
+    }
+    updateUnsavedHighlights(JSON.stringify(snapshot) !== savedSnapshotJsonRef.current);
+  }, [updateUnsavedHighlights]);
+
+  const undoHighlight = useCallback(() => {
+    const previous = undoStackRef.current.pop();
+    const current = highlightSnapshotRef.current;
+    if (!previous || !current) return;
+    redoStackRef.current.push(current);
+    showHighlightSnapshot(previous);
+    syncHistoryState();
+  }, [showHighlightSnapshot, syncHistoryState]);
+
+  const redoHighlight = useCallback(() => {
+    const next = redoStackRef.current.pop();
+    const current = highlightSnapshotRef.current;
+    if (!next || !current) return;
+    undoStackRef.current.push(current);
+    showHighlightSnapshot(next);
+    syncHistoryState();
+  }, [showHighlightSnapshot, syncHistoryState]);
 
   const goToPage = (page: number) => {
     if (!Number.isInteger(page) || page < 1 || page > pageCount) return;
@@ -147,6 +200,7 @@ export function PdfCanvasPreview({
         const snapshotIsCurrent = highlightSnapshotRef.current === snapshot;
         if (snapshotIsCurrent) {
           highlightSnapshotRef.current = savedSnapshot;
+          savedSnapshotJsonRef.current = JSON.stringify(savedSnapshot);
           updateUnsavedHighlights(false);
         }
         setHighlightSyncError(false);
@@ -174,24 +228,54 @@ export function PdfCanvasPreview({
     return () => onRegisterHighlightSave?.(null);
   }, [onRegisterHighlightSave, saveHighlightChanges]);
 
-  const applySelectionTool = useCallback(() => {
+  const applySelectionTool = useCallback((dragEnd: PdfDragPoint | null) => {
     const root = containerRef.current;
     const selection = window.getSelection();
     const tool = selectionToolRef.current;
-    if (!enableHighlight || !highlightContentId || !root || !tool || !isPdfTextSelection(selection, root)) return;
+    const dragStart = dragStartRef.current;
+    dragStartRef.current = null;
+    if (!enableHighlight || !highlightContentId || !root || !tool) return;
 
-    const range = selection.getRangeAt(0).cloneRange();
-    const affectedPages = getPdfTextSelectionPageNumbers(range, root);
-    if (affectedPages.length === 0) return;
-    const selectionRoot = affectedPages.length === 1
-      ? root.querySelector<HTMLElement>(`[data-page-number="${affectedPages[0]}"]`) ?? root
-      : root;
-    const changedCount = tool === CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL.HIGHLIGHT
-      ? applyPdfTextHighlight(range, selectionRoot)
-      : removePdfTextHighlight(range, selectionRoot);
-    selection.removeAllRanges();
+    const isHighlight = tool === CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL.HIGHLIGHT;
+    const affectedPages = new Set<number>();
+    let changedCount = 0;
+
+    // 1) The browser's own text selection (exact start/end characters).
+    if (isPdfTextSelection(selection, root)) {
+      const range = selection.getRangeAt(0).cloneRange();
+      const pages = getPdfTextSelectionPageNumbers(range, root);
+      const selectionRoot = pages.length === 1
+        ? root.querySelector<HTMLElement>(`[data-page-number="${pages[0]}"]`) ?? root
+        : root;
+      const changed = isHighlight
+        ? applyPdfTextHighlight(range, selectionRoot)
+        : removePdfTextHighlight(range, selectionRoot);
+      if (changed > 0) pages.forEach((page) => affectedPages.add(page));
+      changedCount += changed;
+    }
+    selection?.removeAllRanges();
+
+    // 2) Everything inside the dragged area by position: Hindi PDFs keep some letters/matras out of
+    //    reading order in the text layer, so the browser selection alone skips them.
+    if (
+      dragStart && dragEnd &&
+      Math.hypot(dragEnd.x - dragStart.x, dragEnd.y - dragStart.y) >= PDF_DRAG_SELECTION_MIN_DISTANCE_PX
+    ) {
+      const nodes = getTextNodesInDragArea(root, dragStart, dragEnd);
+      const changedNodes = isHighlight ? highlightTextNodes(nodes) : unhighlightTextNodes(nodes);
+      if (changedNodes > 0) {
+        for (const node of nodes) {
+          const page = Number(node.parentElement?.closest<HTMLElement>('[data-page-number]')?.dataset.pageNumber);
+          if (page) affectedPages.add(page);
+        }
+      }
+      changedCount += changedNodes;
+    }
+
     // Nothing was highlighted/erased (e.g. already highlighted text), so there is nothing to save.
-    if (changedCount === 0) return;
+    if (changedCount === 0 || affectedPages.size === 0) return;
+    const pagesToSnapshot = Array.from(affectedPages);
+    repaintPdfHighlightOverlays(root, pagesToSnapshot);
 
     const currentSnapshot = highlightSnapshotRef.current ?? {
       version: CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION,
@@ -200,34 +284,97 @@ export function PdfCanvasPreview({
     const changedPages = createPdfTextHighlightSnapshot(
       root,
       CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION,
-      affectedPages
+      pagesToSnapshot
     );
     const pages = { ...currentSnapshot.pages };
-    for (const pageNumber of affectedPages) {
+    for (const pageNumber of pagesToSnapshot) {
       const key = String(pageNumber);
       const page = changedPages.pages[key];
       if (page) pages[key] = page;
       else delete pages[key];
     }
     const snapshot = { version: CONTENT_FILE_VIEWER_PDF_HIGHLIGHT.VERSION, pages };
+    undoStackRef.current.push(currentSnapshot);
+    if (undoStackRef.current.length > MAX_HIGHLIGHT_HISTORY) undoStackRef.current.shift();
+    redoStackRef.current = [];
+    syncHistoryState();
     highlightSnapshotRef.current = snapshot;
     updateUnsavedHighlights(true);
-  }, [enableHighlight, highlightContentId, updateUnsavedHighlights]);
+  }, [enableHighlight, highlightContentId, syncHistoryState, updateUnsavedHighlights]);
 
   useEffect(() => {
     if (!enableHighlight) return;
 
-    const handlePointerUp = () => {
-      if (selectionToolRef.current) {
-        window.setTimeout(applySelectionTool, 0);
+    let pendingPreviewFrame = 0;
+
+    const clearDragPreview = () => {
+      window.cancelAnimationFrame(pendingPreviewFrame);
+      if (containerRef.current) clearPdfDragPreview(containerRef.current);
+    };
+
+    const schedulePreviewPaint = (dragCurrent: PdfDragPoint) => {
+      window.cancelAnimationFrame(pendingPreviewFrame);
+      pendingPreviewFrame = window.requestAnimationFrame(() => {
+        const dragStart = dragStartRef.current;
+        const container = containerRef.current;
+        const activeTool = selectionToolRef.current;
+        if (!dragStart || !container || !activeTool) return;
+
+        const dragDistance = Math.hypot(dragCurrent.x - dragStart.x, dragCurrent.y - dragStart.y);
+        if (dragDistance < PDF_DRAG_SELECTION_MIN_DISTANCE_PX) return;
+        const previewKind = activeTool === CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL.ERASE ? 'erase' : 'highlight';
+        paintPdfDragPreview(container, dragStart, dragCurrent, previewKind);
+      });
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const isDragOnDocument = selectionToolRef.current && containerRef.current?.contains(event.target as Node);
+      dragStartRef.current = isDragOnDocument ? { x: event.clientX, y: event.clientY } : null;
+    };
+    const handlePointerMove = (event: PointerEvent) => {
+      if (dragStartRef.current) schedulePreviewPaint({ x: event.clientX, y: event.clientY });
+    };
+    const handlePointerUp = (event: PointerEvent) => {
+      clearDragPreview();
+      if (!selectionToolRef.current) return;
+      const dragEnd = { x: event.clientX, y: event.clientY };
+      window.setTimeout(() => applySelectionTool(dragEnd), 0);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', clearDragPreview);
+    return () => {
+      clearDragPreview();
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', clearDragPreview);
+    };
+  }, [applySelectionTool, enableHighlight]);
+
+  // Ctrl/Cmd+Z = undo, Ctrl/Cmd+Shift+Z or Ctrl+Y = redo (ignored while typing in a field).
+  useEffect(() => {
+    if (!enableHighlight) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        undoHighlight();
+      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+        event.preventDefault();
+        redoHighlight();
       }
     };
 
-    document.addEventListener('pointerup', handlePointerUp);
-    return () => {
-      document.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [applySelectionTool, enableHighlight]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [enableHighlight, redoHighlight, undoHighlight]);
 
   useEffect(() => {
     let cancelled = false;
@@ -242,6 +389,10 @@ export function PdfCanvasPreview({
     setHighlightDataReady(!enableHighlight || !highlightContentId);
     updateUnsavedHighlights(false);
     highlightSnapshotRef.current = null;
+    savedSnapshotJsonRef.current = '';
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setHistoryState({ canUndo: false, canRedo: false });
     setPageCount(0);
     setCurrentPage(1);
     pageInputDirtyRef.current = false;
@@ -253,7 +404,6 @@ export function PdfCanvasPreview({
     pendingPageRef.current = null;
     container?.replaceChildren();
 
-    let savedHighlights: PdfTextHighlightSnapshot | null = null;
     const loadSavedHighlights = async () => {
       if (!container || !enableHighlight || !highlightContentId) return;
 
@@ -276,8 +426,8 @@ export function PdfCanvasPreview({
       }
 
       if (cancelled) return;
-      savedHighlights = snapshot;
       highlightSnapshotRef.current = snapshot;
+      savedSnapshotJsonRef.current = JSON.stringify(snapshot);
       setHighlightDataReady(true);
       updateUnsavedHighlights(false);
       restorePdfTextHighlights(container, snapshot);
@@ -443,8 +593,9 @@ export function PdfCanvasPreview({
             });
             await Promise.all([canvasRenderTask.promise, textLayer.render()]);
             if (cancelled || pageSurface.dataset.rendered !== 'true') return;
-            if (savedHighlights) {
-              restorePdfTextHighlights(container, savedHighlights, [pageNumber]);
+            // Use the live snapshot so unsaved edits survive a page being scrolled away and re-rendered.
+            if (highlightSnapshotRef.current) {
+              restorePdfTextHighlights(container, highlightSnapshotRef.current, [pageNumber]);
             }
             if (pageNumber === 1) {
               setDocumentReady(true);
@@ -624,6 +775,10 @@ export function PdfCanvasPreview({
         onFitWidth={() => setZoom(getFitWidthZoom())}
         onToggleSelectionTool={toggleSelectionTool}
         onSaveHighlights={() => void saveHighlightChanges()}
+        canUndo={historyState.canUndo}
+        canRedo={historyState.canRedo}
+        onUndo={undoHighlight}
+        onRedo={redoHighlight}
       />
       )}
 

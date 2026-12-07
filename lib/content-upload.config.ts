@@ -118,3 +118,30 @@ export function getContentTitleFromFileName(fileName: string): string {
     .slice(0, 100)
     .trim();
 }
+
+export const CONTENT_TITLE_RULES = {
+  minLength: 3,
+  maxLength: 100,
+} as const;
+
+export const CONTENT_UPLOAD_MESSAGES = {
+  batchRequired: 'Please select a batch',
+  filesRequired: 'Please select at least one file',
+  fixTitles: 'Please fix the highlighted file titles',
+  titleTooShort: `Title must be at least ${CONTENT_TITLE_RULES.minLength} characters long`,
+  titleLabel: 'Content title',
+  fallbackError: 'Failed to upload content',
+  uploadInterrupted: 'Upload interrupted',
+  connectionLost:
+    'Internet connection lost while uploading. Files already uploaded are saved and will not be uploaded again. Reconnect and press "Resume upload" to continue.',
+  connectionRestored: 'Connection restored. Press "Resume upload" to continue where it stopped.',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your selected files and entered details will be lost.',
+  discardConfirm: 'Discard changes',
+  rejectedFiles: (count: number) =>
+    `${count} file(s) could not be uploaded. Fix or remove them, then press "Retry failed" to upload only those.`,
+  uploadedSuccess: (count: number) =>
+    count === 1 ? 'Content uploaded successfully' : `${count} contents uploaded successfully`,
+} as const;
+
+export const CONTENT_UPLOAD_ERROR_CODES = ['ERR_NETWORK', 'ECONNABORTED'] as const;

@@ -1,20 +1,33 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, AlertCircle, Info, FileText, Image as ImageIcon } from 'lucide-react';
+import { X, AlertCircle, Info, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ContentsService, Subject } from '@/lib/api';
-import { formatFileSize } from '../dashboard/contents/FileUploadArea';
+import { Content, Subject } from '@/lib/api';
 import { MultiFileUploadArea } from '../dashboard/contents/MultiFileUploadArea';
+import { SelectedContentFileItem } from '../dashboard/contents/SelectedContentFileItem';
+import {
+  DEFAULT_CONTENT_STATUS,
+  collectTitleErrors,
+  getFileKey,
+  getRunFailureMessage,
+  isUploaded,
+  uploadFilesSequentially,
+  withoutKey,
+} from '../dashboard/contents/contentUpload.utils';
 import {
   CONTENT_UPLOAD_ACCEPT,
   CONTENT_UPLOAD_INFO_ITEMS,
   CONTENT_UPLOAD_LABEL,
   CONTENT_UPLOAD_MAX_FILES,
+  CONTENT_UPLOAD_MESSAGES,
   getContentTitleFromFileName,
 } from '@/lib/content-upload.config';
-import { validateEntityName } from '@/lib/validation';
-import { Input } from '../ui/input';
+import {
+  type ContentUploadBatchOption,
+  type FileUploadStates,
+  type SelectedContentFile,
+} from '@/types/contentUpload';
 import { Select } from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { toast } from 'sonner';
@@ -25,29 +38,11 @@ interface AddContentModalProps {
   onClose: () => void;
   selectedBatchId?: number;
   onBatchChange: (batchId?: number) => void;
-  batches: Array<{
-    id?: number;
-    displayName?: string;
-    codeName?: string;
-    courseName?: string;
-  }>;
+  batches: ContentUploadBatchOption[];
   subjects: Subject[];
   initialSubjectId?: number;
   onCreated?: () => void;
 }
-
-interface SelectedContentFile {
-  id: string;
-  file: File;
-  title: string;
-}
-
-const getFileKey = (file: File) => `${file.name}-${file.size}-${file.lastModified}`;
-
-const getTitleError = (title: string): string | null => {
-  if (title.trim().length < 3) return 'Title must be at least 3 characters long';
-  return validateEntityName(title, 'Content title', 100);
-};
 
 export function AddContentModal({
   isOpen,
@@ -59,7 +54,7 @@ export function AddContentModal({
   initialSubjectId,
   onCreated,
 }: AddContentModalProps) {
-  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
+  const [status, setStatus] = useState<Content.status>(DEFAULT_CONTENT_STATUS);
   const [selectedFiles, setSelectedFiles] = useState<SelectedContentFile[]>([]);
   const [titleErrors, setTitleErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -67,13 +62,18 @@ export function AddContentModal({
   const [isUploadInfoOpen, setIsUploadInfoOpen] = useState(false);
   const [isDiscardConfirmationOpen, setIsDiscardConfirmationOpen] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | undefined>(initialSubjectId);
+  // Per-file upload result, so an interrupted upload can resume without re-sending finished files.
+  const [uploadStates, setUploadStates] = useState<FileUploadStates>({});
+  const [networkLost, setNetworkLost] = useState(false);
   const initialBatchIdRef = useRef(selectedBatchId);
 
   const reset = useCallback(() => {
-    setStatus('ACTIVE');
+    setStatus(DEFAULT_CONTENT_STATUS);
     setSelectedFiles([]);
     setTitleErrors({});
     setError(null);
+    setUploadStates({});
+    setNetworkLost(false);
     setSelectedSubjectId(initialSubjectId);
   }, [initialSubjectId]);
 
@@ -81,7 +81,7 @@ export function AddContentModal({
     if (loading || isDiscardConfirmationOpen) return;
     const hasUnsavedChanges =
       selectedFiles.length > 0 ||
-      status !== 'ACTIVE' ||
+      status !== DEFAULT_CONTENT_STATUS ||
       selectedSubjectId !== initialSubjectId ||
       selectedBatchId !== initialBatchIdRef.current;
     if (hasUnsavedChanges) {
@@ -111,6 +111,15 @@ export function AddContentModal({
   }, [isOpen, loading]);
 
   useEffect(() => {
+    if (!isOpen || !networkLost) return;
+    const handleOnline = () => {
+      setError(CONTENT_UPLOAD_MESSAGES.connectionRestored);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [isOpen, networkLost]);
+
+  useEffect(() => {
     if (!isOpen) {
       setIsDiscardConfirmationOpen(false);
       return;
@@ -132,88 +141,62 @@ export function AddContentModal({
     });
   };
 
-  const removeTitleError = (id: string) => {
-    setTitleErrors((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-  };
-
   const handleRemoveFile = (id: string) => {
     setSelectedFiles((prev) => prev.filter((item) => item.id !== id));
-    removeTitleError(id);
+    setUploadStates((prev) => withoutKey(prev, id));
+    setTitleErrors((prev) => withoutKey(prev, id));
     setError(null);
   };
 
   const handleTitleChange = (id: string, title: string) => {
     setSelectedFiles((prev) => prev.map((item) => (item.id === id ? { ...item, title } : item)));
-    removeTitleError(id);
+    setTitleErrors((prev) => withoutKey(prev, id));
   };
+
+  const recordFileResult = (id: string, state: FileUploadStates[string]) =>
+    setUploadStates((prev) => ({ ...prev, [id]: state }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBatchId) {
-      setError('Please select a batch');
-      return;
-    }
-    if (selectedFiles.length === 0) {
-      setError('Please select at least one file');
-      return;
-    }
+    if (selectedBatchId === undefined) return setError(CONTENT_UPLOAD_MESSAGES.batchRequired);
+    if (selectedFiles.length === 0) return setError(CONTENT_UPLOAD_MESSAGES.filesRequired);
 
-    const nextTitleErrors: Record<string, string> = {};
-    for (const item of selectedFiles) {
-      const titleError = getTitleError(item.title);
-      if (titleError) nextTitleErrors[item.id] = titleError;
-    }
+    // Files that already reached the server are never sent again.
+    const filesToUpload = selectedFiles.filter((item) => !isUploaded(uploadStates, item.id));
+    const nextTitleErrors = collectTitleErrors(filesToUpload);
     setTitleErrors(nextTitleErrors);
-    if (Object.keys(nextTitleErrors).length > 0) {
-      setError('Please fix the highlighted file titles');
-      return;
-    }
+    if (Object.keys(nextTitleErrors).length > 0) return setError(CONTENT_UPLOAD_MESSAGES.fixTitles);
 
     setLoading(true);
     setError(null);
-    try {
-      const form = new FormData();
-      selectedFiles.forEach((item) => form.append('files', item.file));
-      form.append('titles', JSON.stringify(selectedFiles.map((item) => item.title.trim())));
-      if (status) form.append('status', status);
-      if (selectedSubjectId !== undefined) {
-        form.append('subjectId', String(selectedSubjectId));
-      }
+    setNetworkLost(false);
+    const summary = await uploadFilesSequentially(
+      filesToUpload,
+      { batchId: selectedBatchId, status, subjectId: selectedSubjectId },
+      recordFileResult,
+    );
+    setLoading(false);
 
-      await ContentsService.postApiBatchesContentsBulk({
-        batchId: selectedBatchId,
-        formData: form,
-      });
-      onCreated?.();
-      const count = selectedFiles.length;
-      reset();
-      toast.success(count === 1 ? 'Content uploaded successfully' : `${count} contents uploaded successfully`);
-      onClose();
-    } catch (err: unknown) {
-      console.error('Create content failed:', err);
-      let message = 'Failed to upload content';
-      if (typeof err === 'object' && err !== null) {
-        const obj = err as Record<string, unknown>;
-        const body = obj['body'] as Record<string, unknown> | undefined;
-        if (body && typeof body['message'] !== 'undefined') {
-          message = String(body['message']);
-        } else if (typeof obj['message'] !== 'undefined') {
-          message = String(obj['message']);
-        } else {
-          message = String(err);
-        }
-      } else {
-        message = String(err);
-      }
-      setError(message);
-    } finally {
-      setLoading(false);
+    if (summary.uploadedCount > 0) onCreated?.();
+    const failureMessage = getRunFailureMessage(summary);
+    if (failureMessage) {
+      setNetworkLost(summary.connectionLost);
+      return setError(failureMessage);
     }
+
+    toast.success(CONTENT_UPLOAD_MESSAGES.uploadedSuccess(selectedFiles.length));
+    reset();
+    onClose();
+  };
+
+  const uploadedCount = selectedFiles.filter((item) => isUploaded(uploadStates, item.id)).length;
+  const remainingCount = selectedFiles.length - uploadedCount;
+  const hasPartialUpload = uploadedCount > 0 && remainingCount > 0;
+
+  const getSubmitLabel = (): string => {
+    if (loading) return 'Uploading...';
+    if (hasPartialUpload) return `${networkLost ? 'Resume upload' : 'Retry failed'} (${remainingCount} remaining)`;
+    return selectedFiles.length > 1 ? `Upload ${selectedFiles.length} files` : 'Upload';
   };
 
   if (!isOpen) return null;
@@ -234,7 +217,7 @@ export function AddContentModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded text-sm flex items-start gap-2">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+              {networkLost ? <WifiOff className="w-5 h-5 flex-shrink-0 mt-0.5" /> : <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />}
               <span>{error}</span>
             </div>
           )}
@@ -243,6 +226,7 @@ export function AddContentModal({
             <label className="block text-sm font-medium text-slate-700">Batch <span className="text-red-500">*</span></label>
             <Select
               id="add-content-batch"
+              disabled={loading || uploadedCount > 0}
               value={selectedBatchId ?? ''}
               onChange={(value) =>
                 onBatchChange(value === '' ? undefined : Number(value))
@@ -329,49 +313,18 @@ export function AddContentModal({
             <div className="mt-1 space-y-3">
               {selectedFiles.length > 0 && (
                 <ul className="space-y-2" aria-label="Selected files">
-                  {selectedFiles.map((item, index) => {
-                    const titleError = titleErrors[item.id];
-                    const FileIcon = item.file.type.startsWith('image/') ? ImageIcon : FileText;
-                    return (
-                      <li
-                        key={item.id}
-                        className={`rounded-lg border p-3 ${titleError ? 'border-red-300 bg-red-50/40' : 'border-slate-200 bg-slate-50'}`}
-                      >
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <FileIcon className="h-4 w-4 shrink-0 text-slate-400" />
-                          <span className="truncate" title={item.file.name}>{item.file.name}</span>
-                          <span className="shrink-0">· {formatFileSize(item.file.size)}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveFile(item.id)}
-                            className="ml-auto shrink-0 rounded-full p-1 hover:bg-red-100 transition-colors disabled:opacity-50"
-                            aria-label={`Remove ${item.file.name}`}
-                            disabled={loading}
-                          >
-                            <X className="h-4 w-4 text-red-600" />
-                          </button>
-                        </div>
-                        <label htmlFor={`content-title-${index}`} className="sr-only">
-                          Title for {item.file.name}
-                        </label>
-                        <Input
-                          id={`content-title-${index}`}
-                          value={item.title}
-                          onChange={(e) => handleTitleChange(item.id, e.target.value)}
-                          placeholder="Content title"
-                          aria-invalid={Boolean(titleError)}
-                          className={`mt-2 w-full border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors ${titleError ? 'border-red-400' : 'border-gray-300'}`}
-                          maxLength={100}
-                          disabled={loading}
-                        />
-                        {titleError ? (
-                          <p className="mt-1 text-xs text-red-600">{titleError}</p>
-                        ) : (
-                          <p className="mt-1 text-xs text-gray-500">{item.title.length}/100 characters</p>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {selectedFiles.map((item, index) => (
+                    <SelectedContentFileItem
+                      key={item.id}
+                      item={item}
+                      index={index}
+                      titleError={titleErrors[item.id]}
+                      uploadState={uploadStates[item.id]}
+                      disabled={loading}
+                      onTitleChange={handleTitleChange}
+                      onRemove={handleRemoveFile}
+                    />
+                  ))}
                 </ul>
               )}
               <MultiFileUploadArea
@@ -389,11 +342,7 @@ export function AddContentModal({
           <div className="flex justify-end space-x-3 pt-4">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>Cancel</Button>
             <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={loading}>
-              {loading
-                ? 'Uploading...'
-                : selectedFiles.length > 1
-                  ? `Upload ${selectedFiles.length} files`
-                  : 'Upload'}
+              {getSubmitLabel()}
             </Button>
           </div>
         </form>
@@ -407,9 +356,9 @@ export function AddContentModal({
         setIsDiscardConfirmationOpen(false);
         onClose();
       }}
-      title="Discard changes?"
-      message="Your selected files and entered details will be lost."
-      confirmLabel="Discard changes"
+      title={CONTENT_UPLOAD_MESSAGES.discardTitle}
+      message={CONTENT_UPLOAD_MESSAGES.discardMessage}
+      confirmLabel={CONTENT_UPLOAD_MESSAGES.discardConfirm}
     />
     </>
   );

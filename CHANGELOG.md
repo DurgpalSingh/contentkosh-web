@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.54] - hidi highlight fix
+**P.R Raised by** : shubh404-SE on **Date** : 2026-11-28
+
+### Changed
+  - fixed issue in hindi highlight in pdf, now user can highlight hindi text in pdf without any issue.
+---
 ## Version [1.2.53] - Store highlight data of pdf in db
 **P.R Raised by** : shubh404-SE on **Date** : 2026-11-28
 

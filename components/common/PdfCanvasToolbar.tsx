@@ -7,8 +7,10 @@ import {
   Loader2,
   Minus,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
+  Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,6 +43,10 @@ type PdfCanvasToolbarProps = {
   onFitWidth: () => void;
   onToggleSelectionTool: (tool: Exclude<ContentFileViewerPdfSelectionTool, null>) => void;
   onSaveHighlights: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
 };
 
 const MIN_ZOOM = 50;
@@ -69,6 +75,10 @@ export function PdfCanvasToolbar({
   onFitWidth,
   onToggleSelectionTool,
   onSaveHighlights,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: PdfCanvasToolbarProps) {
   return (
     <div className="z-10 flex shrink-0 items-center border-b border-slate-200 bg-white shadow-sm">
@@ -216,6 +226,32 @@ export function PdfCanvasToolbar({
                 title={CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL_COPY.ERASE.title}
               >
                 <Eraser className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="Undo highlight change"
+                title="Undo (Ctrl+Z)"
+                className="h-8 w-8 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300"
+              >
+                <Undo2 className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo highlight change"
+                title="Redo (Ctrl+Shift+Z)"
+                className="h-8 w-8 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300"
+              >
+                <Redo2 className="h-4 w-4" />
               </Button>
               <Button
                 type="button"
