@@ -1,6 +1,5 @@
 import { OpenAPI } from '../core/OpenAPI';
 import { CONTENT_FILES_API } from '../contentFiles.constants';
-import type { PdfTextHighlightSnapshot } from '@/lib/contentFileViewer.config';
 
 type ApiResponse<T> = {
   data?: T;
@@ -11,18 +10,18 @@ function getHighlightsUrl(contentId: number): string {
   return `${OpenAPI.BASE}${CONTENT_FILES_API.CONTENTS_ROUTE}/${encodeURIComponent(String(contentId))}/${CONTENT_FILES_API.HIGHLIGHTS_ROUTE}`;
 }
 
-async function sendPdfTextHighlightsRequest(
+async function sendPdfTextHighlightsRequest<T>(
   contentId: number,
   method: 'GET' | 'PUT',
-  snapshot?: PdfTextHighlightSnapshot
-): Promise<PdfTextHighlightSnapshot> {
+  snapshot?: T
+): Promise<T> {
   const response = await fetch(getHighlightsUrl(contentId), {
     method,
     credentials: OpenAPI.CREDENTIALS,
     headers: method === 'PUT' ? { 'Content-Type': 'application/json' } : undefined,
     body: snapshot ? JSON.stringify(snapshot) : undefined,
   });
-  const result = await response.json() as ApiResponse<PdfTextHighlightSnapshot>;
+  const result = await response.json() as ApiResponse<T>;
   if (!response.ok) {
     throw new Error(result.message || `Failed to ${method === 'GET' ? 'load' : 'save'} PDF highlights (${response.status})`);
   }
@@ -33,14 +32,11 @@ async function sendPdfTextHighlightsRequest(
 }
 
 export class PdfTextHighlightsService {
-  public static getPdfTextHighlights(contentId: number): Promise<PdfTextHighlightSnapshot> {
-    return sendPdfTextHighlightsRequest(contentId, 'GET');
+  public static getPdfTextHighlights<T>(contentId: number): Promise<T> {
+    return sendPdfTextHighlightsRequest<T>(contentId, 'GET');
   }
 
-  public static savePdfTextHighlights(
-    contentId: number,
-    snapshot: PdfTextHighlightSnapshot
-  ): Promise<PdfTextHighlightSnapshot> {
+  public static savePdfTextHighlights<T>(contentId: number, snapshot: T): Promise<T> {
     return sendPdfTextHighlightsRequest(contentId, 'PUT', snapshot);
   }
 }

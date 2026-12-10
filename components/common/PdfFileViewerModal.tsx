@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileText, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PdfCanvasPreview } from '@/components/common/PdfCanvasPreview';
+import { PdfViewer } from '@/components/common/pdf-viewer';
 import { getApiErrorDetailMessage } from '@/lib/tests/getApiErrorDetailMessage';
 import { saveBlob } from '@/lib/utils/saveBlob';
 
@@ -120,7 +120,7 @@ export function PdfFileViewerModal({ isOpen, onClose, title, downloadName, fetch
           )}
 
           {blob && status !== 'error' && (
-            <PdfCanvasPreview blob={blob} title={title} onReady={handleReady} onError={handleRenderError} />
+            <PdfViewer blob={blob} title={title} onReady={handleReady} onError={handleRenderError} />
           )}
         </div>
       </div>
