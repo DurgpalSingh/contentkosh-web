@@ -5,8 +5,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { HIGHLIGHT_COLORS, MAX_NOTE_LENGTH, type Highlight } from '@/lib/pdf-viewer/highlights';
 import { PDF_VIEWER_THEMES, type PdfReadingMode } from '@/lib/pdf-viewer/viewerConfig';
+import { TextPicture } from './TextPicture';
 
 type HighlightCardProps = {
+  pageNumber: number;
   highlight: Highlight;
   readingMode: PdfReadingMode;
   onSaveNote: (note: string) => void;
@@ -15,7 +17,7 @@ type HighlightCardProps = {
 };
 
 /** One highlight's words, note and removal. Docked at the bottom so it fits phones. */
-export function HighlightCard({ highlight, readingMode, onSaveNote, onRemove, onClose }: HighlightCardProps) {
+export function HighlightCard({ pageNumber, highlight, readingMode, onSaveNote, onRemove, onClose }: HighlightCardProps) {
   const [note, setNote] = useState(highlight.note ?? '');
   const theme = PDF_VIEWER_THEMES[readingMode];
 
@@ -33,7 +35,13 @@ export function HighlightCard({ highlight, readingMode, onSaveNote, onRemove, on
     >
       <div className="flex items-start gap-2">
         <span className="w-1 self-stretch rounded-full" style={{ backgroundColor: HIGHLIGHT_COLORS[highlight.color].hex }} />
-        <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm">{highlight.text}</p>
+        <TextPicture
+          pageIndex={pageNumber - 1}
+          target={{ start: highlight.start, count: highlight.count }}
+          label={highlight.text}
+          readingMode={readingMode}
+          className="max-h-20 flex-1 overflow-y-auto"
+        />
         <button type="button" onClick={onClose} aria-label="Close highlight details" className={cn('rounded-md p-1', theme.hover)}>
           <X className="h-4 w-4" />
         </button>

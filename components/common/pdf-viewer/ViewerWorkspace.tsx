@@ -222,6 +222,7 @@ export function ViewerWorkspace({
         {openHighlight && openedHighlight && (
           <HighlightCard
             key={openHighlight.id}
+            pageNumber={openHighlight.pageNumber}
             highlight={openedHighlight}
             readingMode={readingMode}
             onSaveNote={(note) => highlights.setNote(openHighlight, note)}

@@ -8,6 +8,7 @@ import { HIGHLIGHT_COLORS, type Highlight } from '@/lib/pdf-viewer/highlights';
 import { PDF_VIEWER_THEMES, type PdfReadingMode } from '@/lib/pdf-viewer/viewerConfig';
 import { DocumentHandleToken } from './engine';
 import { PanelMessage, PanelSpinner } from './PanelStatus';
+import { TextPicture } from './TextPicture';
 import type { HighlightController } from './useHighlights';
 
 type HighlightsPanelProps = {
@@ -84,7 +85,13 @@ export function HighlightsPanel({ readingMode, onNavigate, highlights }: Highlig
                 >
                   <span className="w-1 shrink-0 self-stretch rounded-full" style={{ backgroundColor: HIGHLIGHT_COLORS[highlight.color].hex }} />
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-3 break-words text-sm">{highlight.text}</span>
+                    <TextPicture
+                      pageIndex={Number(pageKey) - 1}
+                      target={{ start: highlight.start, count: highlight.count }}
+                      label={highlight.text}
+                      readingMode={readingMode}
+                      className="max-h-24 overflow-hidden"
+                    />
                     {highlight.note && <span className={cn('mt-1 block break-words text-xs italic', theme.muted)}>{highlight.note}</span>}
                     <span className={cn('mt-1 block text-[11px] font-medium', theme.muted)}>Page {pageKey}</span>
                   </span>

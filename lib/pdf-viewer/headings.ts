@@ -49,6 +49,9 @@ const LIST_LINES = 3;
 const LONG_LINE_LENGTH = 40;
 /** A line ending in a page range is an entry of the printed contents page. */
 const PAGE_RANGE_AT_END = /\d+\s*[-–]\s*\d+$/;
+/** A chapter number such as 1.1. A book with several of these starts its content at the first. */
+const CHAPTER_NUMBER = /^\d+\.\d+/;
+const MIN_NUMBERED_CHAPTERS = 2;
 
 const bottomOf = (box: Box) => box.y + box.height;
 
@@ -193,10 +196,27 @@ function withoutFalseHeadings(blocks: Block[]): Block[] {
     && (!isLong(block) || longPerPage.get(block.pageIndex)! < LIST_LINES));
 }
 
+/** Drops the cover, preface and other pages that come before the first numbered chapter. */
+function withoutFrontMatter(blocks: Block[]): Block[] {
+  const chapters = blocks.filter((block) => CHAPTER_NUMBER.test(block.text));
+  if (chapters.length < MIN_NUMBERED_CHAPTERS) return blocks;
+  return blocks.filter((block) => block.pageIndex >= chapters[0].pageIndex);
+}
+
+/** Drops a word printed beside a taller heading, which is already part of that heading's picture. */
+function withoutSideBySide(blocks: Block[]): Block[] {
+  return blocks.filter((block, index) => {
+    const previous = blocks[index - 1];
+    const middle = block.box.y + block.box.height / 2;
+    return !previous || previous.pageIndex !== block.pageIndex || middle >= bottomOf(previous.box);
+  });
+}
+
 /** Picks the heading lines, in reading order, and nests them by size. */
 export function detectHeadings(lines: TextLine[], pageCount: number): DetectedHeading[] {
   let parentSizes: number[] = [];
-  return withoutFalseHeadings(joinWrappedLines(headingLines(lines, pageCount))).map(({ pageIndex, box, size, text }) => {
+  const blocks = withoutFalseHeadings(joinWrappedLines(headingLines(lines, pageCount)));
+  return withoutSideBySide(withoutFrontMatter(blocks)).map(({ pageIndex, box, size, text }) => {
     parentSizes = parentSizes.filter((parent) => parent > size + SAME_SIZE_TOLERANCE);
     const depth = parentSizes.length;
     parentSizes.push(size);

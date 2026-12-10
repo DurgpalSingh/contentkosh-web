@@ -16,7 +16,7 @@ import { DocumentHandleToken } from './engine';
 const PROGRESS_PAGES = 20;
 
 /** Bump when the detection rules change, so stored results are read again. */
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 
 type StoredHeadings = { version: number; pageCount: number; headings: DetectedHeading[] };
 
