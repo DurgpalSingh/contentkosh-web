@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Download, Expand, FileText, Image as ImageIcon, Loader2, Minimize2, WifiOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ContentFilesService, type Content } from '@/lib/api';
-import { PdfCanvasPreview } from '@/components/common/PdfCanvasPreview';
+import { PdfViewer } from '@/components/common/pdf-viewer';
 import { DocxPreview } from '@/components/common/DocxPreview';
 import { SettingsService } from '@/lib/api/services/SettingsService';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -90,6 +90,7 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
   const [closeSaveError, setCloseSaveError] = useState(false);
   const hasUnsavedHighlightChangesRef = useRef(false);
   const saveHighlightChangesRef = useRef<(() => Promise<boolean>) | null>(null);
+  const discardHighlightChangesRef = useRef<(() => void) | null>(null);
   const isStudent = useAuthStore((state) => state.user?.role === 'STUDENT');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -108,6 +109,10 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
     saveHighlightChangesRef.current = save;
   }, []);
 
+  const handleRegisterHighlightDiscard = useCallback((discard: (() => void) | null) => {
+    discardHighlightChangesRef.current = discard;
+  }, []);
+
   const handleCloseRequest = useCallback(() => {
     if (hasUnsavedHighlightChangesRef.current) {
       setCloseSaveError(false);
@@ -118,6 +123,7 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
   }, [onClose]);
 
   const handleDiscardAndClose = useCallback(() => {
+    discardHighlightChangesRef.current?.();
     handleUnsavedHighlightChangesChange(false);
     setShowUnsavedHighlightDialog(false);
     setCloseSaveError(false);
@@ -239,6 +245,7 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
       setError(null);
       hasUnsavedHighlightChangesRef.current = false;
       saveHighlightChangesRef.current = null;
+      discardHighlightChangesRef.current = null;
       setShowUnsavedHighlightDialog(false);
       setCloseSaveError(false);
     }
@@ -366,14 +373,15 @@ export function ContentFileViewerModal({ content, isOpen, onClose }: ContentFile
           )}
 
           {fileUrl && fileViewerMode === CONTENT_FILE_VIEWER_MODE.PDF && (
-            <PdfCanvasPreview
+            <PdfViewer
               url={fileUrl}
+              contentId={content.id}
               title={content.title || 'Content file'}
               isFullscreen={isFullscreen}
-              enableHighlight={isStudent && Boolean(content.id)}
               highlightContentId={isStudent ? content.id : undefined}
               onUnsavedChangesChange={handleUnsavedHighlightChangesChange}
               onRegisterHighlightSave={handleRegisterHighlightSave}
+              onRegisterHighlightDiscard={handleRegisterHighlightDiscard}
               onReady={handlePreviewReady}
               onError={handlePreviewError}
             />

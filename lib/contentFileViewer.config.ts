@@ -58,35 +58,6 @@ export type ContentFileViewerMode =
 export const CONTENT_FILE_VIEWER_PDF = {
   workerSrc: new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString(),
   wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.0.227/wasm/',
-  baseScale: 1,
-  maxScale: 1.8,
-  maxDevicePixelRatio: 2,
-  maxCanvasPixels: 6000000,
-  horizontalPaddingPx: 32,
-  minAvailableWidthPx: 320,
-  rangeChunkSize: 65536,
-  renderAheadRootMargin: '1000px 0px',
-  pageLabel: (pageNumber: number, pageCount: number) => `Page ${pageNumber} of ${pageCount}`,
-  previewLabel: (title: string) => `${title} PDF preview`,
-} as const;
-
-export const CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL = {
-  HIGHLIGHT: 'highlight',
-  ERASE: 'erase',
-} as const;
-
-export type ContentFileViewerPdfSelectionTool =
-  (typeof CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL)[keyof typeof CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL] | null;
-
-export const CONTENT_FILE_VIEWER_PDF_SELECTION_TOOL_COPY = {
-  HIGHLIGHT: {
-    ariaLabel: 'Toggle highlighter tool',
-    title: 'Turn on, then drag over text to highlight',
-  },
-  ERASE: {
-    ariaLabel: 'Toggle highlight eraser',
-    title: 'Turn on, then drag over highlighted text to erase only that part',
-  },
 } as const;
 
 export type PdfTextHighlightSnapshot = {
@@ -98,12 +69,7 @@ export type PdfTextHighlightSnapshot = {
 };
 
 export const CONTENT_FILE_VIEWER_PDF_HIGHLIGHT = {
-  VERSION: 1,
-  LOADING_LABEL: 'Loading saved highlights',
-  ERROR_MESSAGE: 'PDF highlights could not be synchronized with the server. Please try again.',
-  SAVE_BUTTON_LABEL: 'Save highlights',
   SAVING_LABEL: 'Saving highlights...',
-  UNSAVED_LABEL: 'Unsaved',
   UNSAVED_DIALOG_TITLE: 'Unsaved PDF highlights',
   UNSAVED_DIALOG_MESSAGE: 'Save your changes before closing? If you discard, your unsaved highlight changes will be lost.',
   SAVE_AND_CLOSE_LABEL: 'Save and close',
@@ -116,5 +82,3 @@ export const CONTENT_FILE_VIEWER_IMAGE = {
   previewWidth: 1200,
   previewHeight: 900,
 } as const;
-
-export const CONTENT_FILE_VIEWER_DEFAULT_DEVICE_PIXEL_RATIO = 1;

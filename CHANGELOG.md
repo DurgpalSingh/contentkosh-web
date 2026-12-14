@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.54] - content pdf viewer using embedpdf
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-10
+
+### Added
+  - added a new feature to view content pdf using embedpdf, now user can view pdf in content view page using embedpdf.
+---
+
 ## Version [1.2.53] - Store highlight data of pdf in db
 **P.R Raised by** : shubh404-SE on **Date** : 2026-11-28
 
