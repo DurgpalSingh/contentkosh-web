@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, ExternalLink, Filter, Search, Calendar, Info, Mail, Phone, PauseCircle, PlayCircle, Trash2 } from 'lucide-react';
+import { Building2, ExternalLink, Filter, Search, Calendar, Info, Mail, Phone, PauseCircle, PlayCircle, Power, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useSuperAdminStore, BusinessStatusFilter } from '@/store/useSuperAdminStore';
@@ -42,6 +42,15 @@ function getStatusLabel(status?: string) {
   }
 }
 
+function getErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null) {
+    const body = (error as { body?: { message?: unknown } }).body;
+    if (typeof body?.message === 'string') return body.message;
+    if (error instanceof Error) return error.message;
+  }
+  return 'Could not update CK Agent access';
+}
+
 export default function SuperAdminBusinessesPage() {
   const {
     businesses,
@@ -56,6 +65,7 @@ export default function SuperAdminBusinessesPage() {
     pauseBusiness,
     resumeBusiness,
     deleteBusiness,
+    setCkAgentAccess,
     impersonateBusiness,
   } = useSuperAdminStore();
   const router = useRouter();
@@ -63,6 +73,7 @@ export default function SuperAdminBusinessesPage() {
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null);
   const [modalAction, setModalAction] = useState<BusinessStatusAction | null>(null);
   const [openingBusinessId, setOpeningBusinessId] = useState<number | null>(null);
+  const [togglingCkAgentBusinessId, setTogglingCkAgentBusinessId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchBusinesses(1);
@@ -111,6 +122,20 @@ export default function SuperAdminBusinessesPage() {
     } catch (error: any) {
       toast.error(error?.body?.message || 'Could not open this business');
       setOpeningBusinessId(null);
+    }
+  };
+
+  const handleToggleCkAgent = async (business: Business) => {
+    if (!business.id) return;
+    const enabled = business.ckAgentEnabled === false;
+    setTogglingCkAgentBusinessId(business.id);
+    try {
+      await setCkAgentAccess(business.id, enabled);
+      toast.success(`CK Agent ${enabled ? 'enabled' : 'disabled'} for ${business.instituteName}`);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setTogglingCkAgentBusinessId(null);
     }
   };
 
@@ -175,6 +200,8 @@ export default function SuperAdminBusinessesPage() {
                 onAction={openModal}
                 onOpen={handleOpenBusiness}
                 isOpening={openingBusinessId === business.id}
+                onToggleCkAgent={handleToggleCkAgent}
+                isTogglingCkAgent={togglingCkAgentBusinessId === business.id}
               />
             ))}
           </div>
@@ -225,13 +252,18 @@ function BusinessRow({
   onAction,
   onOpen,
   isOpening,
+  onToggleCkAgent,
+  isTogglingCkAgent,
 }: {
   business: Business;
   onAction: (business: Business, action: BusinessStatusAction) => void;
   onOpen: (business: Business) => void;
   isOpening: boolean;
+  onToggleCkAgent: (business: Business) => void;
+  isTogglingCkAgent: boolean;
 }) {
   const status = business.status || BUSINESS_STATUS.ACTIVE;
+  const ckAgentEnabled = business.ckAgentEnabled !== false;
 
   return (
     <div className="px-4 sm:px-6 py-4 hover:bg-gray-50 transition-colors">
@@ -273,6 +305,22 @@ function BusinessRow({
           </div>
 
           <div className="flex space-x-2 sm:space-x-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className={
+                ckAgentEnabled
+                  ? 'text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 text-xs sm:text-sm'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 text-xs sm:text-sm'
+              }
+              aria-pressed={ckAgentEnabled}
+              aria-label={`${ckAgentEnabled ? 'Disable' : 'Enable'} CK Agent for ${business.instituteName}`}
+              disabled={isTogglingCkAgent}
+              onClick={() => onToggleCkAgent(business)}
+            >
+              <Power className="h-4 w-4 mr-1" />
+              <span>{isTogglingCkAgent ? 'Updating…' : `CK Agent ${ckAgentEnabled ? 'On' : 'Off'}`}</span>
+            </Button>
             {status === BUSINESS_STATUS.ACTIVE && (
               <Button
                 variant="ghost"

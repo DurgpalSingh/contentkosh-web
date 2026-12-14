@@ -32,6 +32,10 @@ export type Business = {
      */
     email?: string;
     /**
+     * Whether CK Agent is enabled for this business
+     */
+    ckAgentEnabled?: boolean;
+    /**
      * Physical address of the institute
      */
     address?: string;

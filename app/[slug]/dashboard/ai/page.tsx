@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertCircle, Bot, FileText, Loader2, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { BatchesService, AiService, Batch, AIChatResponse } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -34,6 +35,7 @@ const getSourceLabel = (chat: AIChatResponse): string | null => {
 
 export default function ContentkoshAiPage() {
   const { user, business, isAuthenticated, isLoading, isInitialized } = useAuthStore();
+  const router = useRouter();
   const [batches, setBatches] = useState<Batch[]>([]);
   // Chats are persisted by the backend (question first, answer later), so they survive refreshes and tab switches.
   const [chats, setChats] = useState<AIChatResponse[]>([]);
@@ -48,13 +50,19 @@ export default function ContentkoshAiPage() {
   const sending = submitting || pendingChatId !== undefined;
 
   useEffect(() => {
+    if (isInitialized && business?.ckAgentEnabled === false) {
+      router.replace(business.slug ? `/${business.slug}/dashboard` : '/dashboard');
+    }
+  }, [business?.ckAgentEnabled, business?.slug, isInitialized, router]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [chats, sending]);
 
   // Load batches on mount
   useEffect(() => {
     const loadBatches = async () => {
-      if (!isAuthenticated || !business?.id) return;
+      if (!isAuthenticated || !business?.id || business.ckAgentEnabled === false) return;
       try {
         setLoading(true);
         setError(null);
@@ -68,10 +76,10 @@ export default function ContentkoshAiPage() {
     };
 
     loadBatches();
-  }, [business?.id, isAuthenticated]);
+  }, [business?.ckAgentEnabled, business?.id, isAuthenticated]);
 
   const loadChats = useCallback(async () => {
-    if (!isAuthenticated || !business?.id) return;
+    if (!isAuthenticated || !business?.id || business.ckAgentEnabled === false) return;
 
     try {
       const response = await AiService.getChats({
@@ -86,7 +94,7 @@ export default function ContentkoshAiPage() {
       // Don't show error to user, just clear messages
       setChats([]);
     }
-  }, [business?.id, isAuthenticated]);
+  }, [business?.ckAgentEnabled, business?.id, isAuthenticated]);
 
   // Load chat history on mount (includes a question still waiting for its answer)
   useEffect(() => {
@@ -199,6 +207,8 @@ export default function ContentkoshAiPage() {
       setError('Failed to delete chat message');
     }
   };
+
+  if (isInitialized && business?.ckAgentEnabled === false) return null;
 
   if (isLoading || !isInitialized || loading) {
     return (

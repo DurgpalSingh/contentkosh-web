@@ -89,6 +89,33 @@ export class SuperAdminService {
         });
     }
     /**
+     * Enable or disable CK Agent for a business (Super Admin only)
+     * @param id
+     * @param requestBody
+     * @returns any CK Agent access updated successfully
+     * @throws ApiError
+     */
+    public static patchApiSuperadminBusinessesCkAgent(
+        id: number,
+        requestBody: {
+            enabled: boolean;
+        },
+    ): CancelablePromise<any> {
+        return __request(OpenAPI, {
+            method: 'PATCH',
+            url: '/api/superadmin/businesses/{id}/ck-agent',
+            path: {
+                'id': id,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid input data`,
+                404: `Business not found`,
+            },
+        });
+    }
+    /**
      * Open a business and act as its admin (Super Admin only)
      * Mints a short-lived session (60 minutes) scoped to this business with full ADMIN capabilities, without ending the Super Admin's own session. Only active, fully provisioned businesses can be opened this way. Call POST /api/auth/refresh to leave the workspace and return to the Super Admin's real session.
      *

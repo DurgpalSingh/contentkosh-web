@@ -50,17 +50,19 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }, [user?.profilePicture]);
 
   // Dynamically rewrite navigation URLs if business slug is present
-  const navigation = getNavigationItems(user, permissions).map(item => {
-    if (business?.slug && item.href.startsWith('/dashboard')) {
-      // Replace /dashboard with /:slug/dashboard
-      // Careful: if item.href is exactly /dashboard, replace with /slug/dashboard
-      // if item.href is /dashboard/batches, replace with /slug/dashboard/batches
-      const newItem = { ...item };
-      newItem.href = item.href.replace('/dashboard', `/${business.slug}/dashboard`);
-      return newItem;
-    }
-    return item;
-  });
+  const navigation = getNavigationItems(user, permissions)
+    .filter((item) => item.name !== 'CK Agent' || business?.ckAgentEnabled !== false)
+    .map(item => {
+      if (business?.slug && item.href.startsWith('/dashboard')) {
+        // Replace /dashboard with /:slug/dashboard
+        // Careful: if item.href is exactly /dashboard, replace with /slug/dashboard
+        // if item.href is /dashboard/batches, replace with /slug/dashboard/batches
+        const newItem = { ...item };
+        newItem.href = item.href.replace('/dashboard', `/${business.slug}/dashboard`);
+        return newItem;
+      }
+      return item;
+    });
 
   const handleLogout = async () => {
     await logout();
