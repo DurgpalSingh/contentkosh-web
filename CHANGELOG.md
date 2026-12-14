@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.55] - Bussiness seprate login page
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-14
+
+### Added
+  - added a new feature to login page, now users can login from a bussiness seprate login page.
+---
 ## Version [1.2.54] - content pdf viewer using embedpdf
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-10
 

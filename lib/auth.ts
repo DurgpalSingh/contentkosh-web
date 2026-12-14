@@ -55,7 +55,7 @@ export interface VerifyEmailResult {
 }
 
 export const authApi = {
-  login: async (credentials: LoginRequest): Promise<AuthResponse> => {
+  login: async (credentials: LoginRequest & { businessSlug?: string }): Promise<AuthResponse> => {
     try {
       const response = await AuthService.postApiAuthLogin(credentials);
       const user = getUserFromAuthResponse(response);
@@ -133,6 +133,24 @@ export const authApi = {
       console.warn('getBusiness error:', error);
       return null;
     }
+  },
+
+  getBusinessBySlug: async (slug: string): Promise<Business> => {
+    const response = await fetch(
+      `${OpenAPI.BASE}/api/business/slug/${encodeURIComponent(slug)}/login-branding`,
+      {
+        method: 'GET',
+        credentials: OpenAPI.CREDENTIALS,
+      },
+    );
+    const body = (await response.json()) as { data?: unknown; message?: string };
+    if (!response.ok) {
+      throw new Error(body.message || `Unable to load institute details (${response.status})`);
+    }
+    if (!body.data || typeof body.data !== 'object') {
+      throw new Error('Institute details are unavailable');
+    }
+    return body.data as Business;
   },
 
   logout: async (): Promise<void> => {
