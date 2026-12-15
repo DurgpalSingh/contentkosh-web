@@ -6,6 +6,10 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAnnouncementSocketBridge } from '@/lib/hooks/useAnnouncementSocketBridge';
 import { AnnouncementBell } from '@/components/dashboard/AnnouncementBell';
+import {
+  DashboardPageHeaderProvider,
+  type DashboardPageHeaderConfig,
+} from '@/components/dashboard/DashboardPageHeader';
 import { isStudentAttemptFullscreenPath } from '@/lib/tests/testPaths';
 import { getNavigationItems } from '@/lib/rbac';
 import {
@@ -25,6 +29,7 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pageHeader, setPageHeader] = useState<DashboardPageHeaderConfig | null>(null);
   const { user, business, logout, permissions, isInitialized } = useAuthStore();
 
   useAnnouncementSocketBridge(
@@ -61,7 +66,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     }
     return item;
   });
-
   const handleLogout = async () => {
     await logout();
     router.push('/login');
@@ -75,6 +79,14 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     // For nested routes
     return pathname?.startsWith(href);
   };
+
+  const currentPage = navigation
+    .filter((item) => isActiveLink(item.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const routeSegment = pathname?.split('/').filter(Boolean).pop();
+  const routeTitle = routeSegment
+    ? routeSegment.replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : undefined;
 
   const BusinessBrand = ({ mobileSidebar = false }: { mobileSidebar?: boolean }) => (
     <div className="flex min-w-0 items-center gap-3">
@@ -148,6 +160,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   return (
+    <DashboardPageHeaderProvider setHeader={setPageHeader}>
     <div className="min-h-screen bg-slate-50">
       {/* Mobile sidebar */}
       <div className={`fixed inset-0 z-50 lg:hidden ${sidebarOpen ? 'block' : 'hidden'}`}>
@@ -228,8 +241,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       {/* Main content */}
       <div className="lg:pl-64 flex flex-col min-h-screen">
         {/* Top bar */}
-        <div className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-x-4 border-b border-slate-200 bg-white px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-x-4">
+        <div className="sticky top-0 z-40 flex min-h-16 shrink-0 items-center justify-between gap-x-3 border-b border-slate-200/80 bg-white/95 px-4 shadow-sm backdrop-blur sm:gap-x-6 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-x-3 sm:gap-x-4">
             <Button
               variant="ghost"
               size="icon"
@@ -238,21 +251,44 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             >
               <Menu className="h-6 w-6" />
             </Button>
-            {/* Current Page Title Placeholder or Breadcrumb could go here */}
+            <div className="min-w-0 py-2">
+              <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
+                {currentPage?.name ?? routeTitle ?? displayName}
+              </h1>
+              {pageHeader?.description ? (
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  {pageHeader.description}
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex items-center gap-x-4 lg:gap-x-6">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3 lg:gap-4">
+            {pageHeader?.action ? (
+              <Button
+                size="sm"
+                onClick={pageHeader.action.onClick}
+                disabled={pageHeader.action.disabled}
+                className="rounded-lg bg-blue-600 px-3 shadow-sm hover:bg-blue-700 sm:px-4"
+              >
+                {pageHeader.action.icon ? (
+                  <pageHeader.action.icon className="mr-1.5 h-4 w-4 sm:mr-2" />
+                ) : null}
+                <span>{pageHeader.action.label}</span>
+              </Button>
+            ) : null}
             {business?.slug ? <AnnouncementBell businessSlug={business.slug} /> : null}
           </div>
         </div>
 
         {/* Page content */}
-        <main className="flex-1 py-8 bg-white/50">
+        <main className="flex-1 bg-slate-50/60 py-6">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {children}
           </div>
         </main>
       </div>
     </div>
+    </DashboardPageHeaderProvider>
   );
 }
