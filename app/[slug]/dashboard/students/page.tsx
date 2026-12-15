@@ -9,6 +9,7 @@ import { Exam, Course, Batch, BatchUser, BatchWithUsers } from '@/lib/api';
 import { Users, Filter, Search, GraduationCap } from 'lucide-react';
 import { StudentGridCard } from '@/components/dashboard/students/StudentGridCard';
 import { StudentsFilterModal } from '@/components/dashboard/students/StudentsFilterModal';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 interface AggregatedStudent {
     id: number;
@@ -39,6 +40,9 @@ export default function StudentsPage() {
     const [error, setError] = useState<string | null>(null);
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    useDashboardPageHeader({
+        description: 'Manage students across all batches',
+    });
 
     // Filter State
     const [selectedExamIds, setSelectedExamIds] = useState<number[]>([]);
@@ -206,17 +210,6 @@ export default function StudentsPage() {
     return (
         <>
             <div className="space-y-6">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-3xl font-bold text-slate-900">Students</h1>
-                        <p className="text-slate-600">Manage students across all batches</p>
-                    </div>
-                    <div className="flex space-x-3">
-                        {/* Optional: Export button or Add Student (if applicable globally) */}
-                    </div>
-                </div>
-
                 {/* Toolbar */}
                 <div className="flex flex-col sm:flex-row gap-4">
                     <div className="relative flex-1">

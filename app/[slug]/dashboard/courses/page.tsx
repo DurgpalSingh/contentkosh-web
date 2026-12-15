@@ -16,6 +16,7 @@ import { CourseFilter } from '@/components/dashboard/courses/CourseFilter';
 import { USER_ROLES } from '@/lib/constants';
 import { EmptyState } from '@/components/common/EmptyState';
 import { toast } from 'sonner';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 interface ExtendedCourse extends Course {
   examName?: string;
@@ -187,11 +188,18 @@ export default function CoursesPage() {
     );
   }, [courses, searchQuery]);
 
-  const handleAddCourseClick = () => {
+  const handleAddCourseClick = useCallback(() => {
     // We allow opening even with 0 exams so the modal can show the "No exams" message
     setSelectedExamForAdd(selectedExamId ?? (exams.length > 0 ? exams[0].id! : null));
     setIsAddCourseModalOpen(true);
-  };
+  }, [selectedExamId, exams]);
+
+  useDashboardPageHeader({
+    description: 'Manage your courses, view subjects and batches',
+    action: isAdmin
+      ? { label: 'Add Course', onClick: handleAddCourseClick, icon: Plus }
+      : undefined,
+  });
 
   const handleViewBatches = (course: Course) => {
     router.push(`/dashboard/batches?courseId=${course.id}`);
@@ -243,25 +251,6 @@ export default function CoursesPage() {
   return (
     <>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Courses</h1>
-            <p className="text-gray-600 mt-1">
-              Manage your courses, view subjects and batches
-            </p>
-          </div>
-          {isAdmin && (
-            <Button
-              onClick={handleAddCourseClick}
-              className="inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-            >
-              <Plus className="h-5 w-5 mr-2" />
-              Add Course
-            </Button>
-          )}
-        </div>
-
         {/* Filters & Search */}
         <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
           <div className="relative flex-1 w-full sm:w-auto">

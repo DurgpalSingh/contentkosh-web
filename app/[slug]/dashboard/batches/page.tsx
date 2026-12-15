@@ -15,6 +15,7 @@ import { DeleteConfirmModal } from '@/components/modals/DeleteConfirmModal';
 import { USER_ROLES } from '@/lib/constants';
 import { EmptyState } from '@/components/common/EmptyState';
 import { toast } from 'sonner';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 interface ExtendedBatch extends Batch {
   courseId?: number;
@@ -177,10 +178,17 @@ export default function BatchesPage() {
 
   /* ---------- HANDLERS ---------- */
 
-  const handleAddBatchClick = () => {
+  const handleAddBatchClick = useCallback(() => {
     setSelectedCourseForAdd(selectedCourseId ?? (courses.length > 0 ? courses[0].id! : null));
     setIsAddBatchModalOpen(true);
-  };
+  }, [selectedCourseId, courses]);
+
+  useDashboardPageHeader({
+    description: 'Manage student batches and enrollment',
+    action: isAdmin
+      ? { label: 'Add Batch', onClick: handleAddBatchClick, icon: Plus }
+      : undefined,
+  });
 
   const handleViewDetails = (batch: Batch) => {
     if (!business?.slug) return;
@@ -225,20 +233,6 @@ export default function BatchesPage() {
   return (
     <>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Batches</h1>
-            <p className="text-gray-600 mt-1">Manage student batches and enrollment</p>
-          </div>
-          {isAdmin && (
-            <Button onClick={handleAddBatchClick} className='bg-blue-600 hover:bg-blue-500'>
-              <Plus className="h-5 w-5 mr-2" />
-              Add Batch
-            </Button>
-          )}
-        </div>
-
         {/* Search & Filter */}
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">

@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { USER_ROLES } from '@/lib/constants';
 import { getErrorMessage } from '@/components/announcements/announcementHelpers';
+import { Plus } from 'lucide-react';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 function getRole(user: { role?: string } | null): string {
   return user?.role?.toUpperCase() ?? '';
@@ -126,13 +128,26 @@ export default function AnnouncementPage() {
 
   useAnnouncementsListRefreshListener(loadAnnouncements, Boolean(businessId && isInitialized));
 
-  const openCreateAdmin = () => {
+  const openCreateAdmin = useCallback(() => {
     setAdminModalOpen(true);
-  };
+  }, []);
 
-  const openCreateTeacher = () => {
+  const openCreateTeacher = useCallback(() => {
     setTeacherModalOpen(true);
-  };
+  }, []);
+
+  useDashboardPageHeader({
+    description: isStudent
+      ? 'Updates from your institute and instructors.'
+      : isTeacher
+        ? 'See institute-wide announcements and manage your own.'
+        : 'Create and manage announcements for your institute.',
+    action: isAdmin
+      ? { label: 'New announcement', onClick: openCreateAdmin, icon: Plus }
+      : isTeacher
+        ? { label: 'New announcement', onClick: openCreateTeacher, icon: Plus }
+        : undefined,
+  });
 
   const requestDelete = (a: Announcement, asRole: 'ADMIN' | 'TEACHER') => {
     setDeleteTarget(a);
@@ -180,38 +195,7 @@ export default function AnnouncementPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Announcements</h1>
-          <p className="text-gray-600 mt-1">
-            {isStudent && 'Updates from your institute and instructors.'}
-            {isTeacher && 'See institute-wide announcements and manage your own.'}
-            {isAdmin && 'Create and manage announcements for your institute.'}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {isAdmin ? (
-            <Button
-              type="button"
-              onClick={openCreateAdmin}
-              className="inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-            >
-              New announcement
-            </Button>
-          ) : null}
-          {isTeacher ? (
-            <Button
-              type="button"
-              onClick={openCreateTeacher}
-              className="inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-            >
-              New announcement
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
+    <div className="mx-auto max-w-5xl space-y-6">
       {isAdmin && (
         <SectionCard
           title="All announcements"

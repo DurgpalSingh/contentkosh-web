@@ -20,6 +20,7 @@ import { AddUserModal } from '@/components/modals/AddUserModal';
 import { CreateUserRequest } from '@/lib/api';
 import { toast } from 'sonner';
 import { USER_ROLES, USER_ROLE_FILTER_ALL, getUserRoleLabel } from '@/lib/constants';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 type UserIndex = {
   usersByKey: Map<string, BusinessUser>;
@@ -112,8 +113,13 @@ export default function UsersPage() {
   const [isAddAdminModalOpen, setIsAddAdminModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
   const [selectedUser, setSelectedUser] = useState<BusinessUser | null>(null);
+  const openAddUser = useCallback(() => setIsAddAdminModalOpen(true), []);
+
+  useDashboardPageHeader({
+    description: 'Manage all users in your institute',
+    action: { label: 'Add User', onClick: openAddUser, icon: UserIcon },
+  });
 
   const fetchUsers = useCallback(async () => {
     if (!business?.id) {
@@ -270,22 +276,6 @@ const restoreScrollPosition = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Users</h1>
-          <p className="text-gray-600">Manage all users in your institute</p>
-        </div>
-        <div className="flex space-x-3">
-          <Button
-            className="bg-blue-600 hover:bg-blue-700 text-white"
-            onClick={() => setIsAddAdminModalOpen(true)}
-          >
-            <UserIcon className="h-4 w-4 mr-2" />
-            Add User
-          </Button>
-        </div>
-      </div>
-
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-6">
           <div className="flex items-center">
