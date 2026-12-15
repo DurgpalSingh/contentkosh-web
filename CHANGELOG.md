@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.57] - pdf viewer heading arrow for drop down
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-15
+
+### Changed
+  - added a new feature to show heading arrow for drop down in pdf viewer.
+---
 ## Version [1.2.56] - Dynamic page header title and add buttons
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-15
 
