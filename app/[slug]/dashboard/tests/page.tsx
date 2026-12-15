@@ -5,7 +5,6 @@ import { createIndexedTextFilter } from '@/lib/indexedFiltering';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Button } from '@/components/ui/button';
 import {
   BatchesService,
   ExamTest,
@@ -17,7 +16,7 @@ import {
   SubjectsService,
   type Subject,
 } from '@/lib/api';
-import { Plus, FlaskConical, BookOpen, GraduationCap, HelpCircle, Star, FileText } from 'lucide-react';
+import { Plus, BookOpen, GraduationCap, HelpCircle, Star, FileText } from 'lucide-react';
 import { EmptyState } from '@/components/common/EmptyState';
 import { toast } from 'sonner';
 import { CreateTestModal } from '@/components/modals/CreateTestModal';
@@ -43,6 +42,7 @@ import {
   TestsFiltersBar,
   type TestsKindFilter,
 } from '@/components/dashboard/tests/TestsFiltersBar';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 export default function TestsListPage() {
   const router = useRouter();
@@ -72,8 +72,19 @@ export default function TestsListPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UnifiedRow | null>(null);
-
   const businessId = business?.id;
+
+  const openCreate = useCallback(() => setCreateOpen(true), []);
+
+  useDashboardPageHeader({
+    description: 'Create and manage practice, exam and subjective tests for your batches.',
+    action: {
+      label: 'Create Test',
+      onClick: openCreate,
+      icon: Plus,
+      disabled: !businessId,
+    },
+  });
 
   const load = useCallback(async () => {
     if (typeof businessId !== 'number') return;
@@ -220,37 +231,6 @@ export default function TestsListPage() {
 
   return (
     <div className="space-y-6">
-      <div className="sticky top-16 z-30 bg-slate-50 pb-2">
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex flex-col items-start justify-center gap-1">
-            <div className='flex items-center item-center bg-blue-50 rounded-2xl'>
-              <div className="h-4 w-4 text-blue-800 flex items-center justify-center">
-                <FlaskConical className="h-4 w-4" />
-              </div>
-              <span className="inline-flex items-center text-blue-800 text-xs font-semibold px-0.5 py-0.5">
-                Test Module
-              </span>
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Tests</h1>
-              <p className="text-gray-600 mt-1">
-                Create and manage practice, exam and subjective tests for your batches.
-              </p>
-            </div>
-          </div>
-          <Button
-            className="bg-blue-600 hover:bg-blue-700"
-            onClick={() => setCreateOpen(true)}
-            disabled={!businessId}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create Test
-          </Button>
-        </div>
-      </div>
-      </div>
-
       <TestsFiltersBar
         search={search}
         onSearchChange={setSearch}

@@ -14,6 +14,7 @@ import { ExamGridCard } from '@/components/dashboard/exams/ExamGridCard';
 import { USER_ROLES } from '@/lib/constants';
 import { EmptyState } from '@/components/common/EmptyState';
 import { toast } from 'sonner';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 export default function ExamsPage() {
     const { user, business, isAuthenticated, isLoading, isInitialized } = useAuthStore();
@@ -29,6 +30,15 @@ export default function ExamsPage() {
     const [isEditExamModalOpen, setIsEditExamModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [selectedExam, setSelectedExam] = useState<Exam | null>(null);
+
+    const handleAddExam = useCallback(() => setIsAddExamModalOpen(true), []);
+
+    useDashboardPageHeader({
+        description: 'Manage your exams and their details',
+        action: isAdmin
+            ? { label: 'Add Exam', onClick: handleAddExam, icon: Plus }
+            : undefined,
+    });
 
     const fetchExams = useCallback(async () => {
         if (!business?.id || typeof business.id !== 'number') {
@@ -102,23 +112,6 @@ export default function ExamsPage() {
     return (
         <>
             <div className="space-y-6">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">Exams</h1>
-                        <p className="text-gray-600 mt-1">Manage your exams and their details</p>
-                    </div>
-                    {isAdmin && (
-                        <Button
-                            onClick={() => setIsAddExamModalOpen(true)}
-                            className="inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-                        >
-                            <Plus className="h-5 w-5 mr-2" />
-                            Add Exam
-                        </Button>
-                    )}
-                </div>
-
                 {/* Content */}
                 {loading ? (
                     <div className="flex justify-center py-12">

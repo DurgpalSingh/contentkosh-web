@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.56] - Dynamic page header title and add buttons
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-15
+
+### Changed
+  - Improved code for dynamic page header title and add button.
+---
 ## Version [1.2.55] - Bussiness seprate login page
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-14
 
