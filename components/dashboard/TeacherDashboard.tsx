@@ -4,10 +4,14 @@ import { ReactNode, useEffect, useState } from 'react';
 import { Bell, BookOpen, GraduationCap, Users } from 'lucide-react';
 import { DashboardService } from '@/lib/api';
 import { isTeacherDashboardData, TeacherDashboardData } from '@/lib/api/models/Dashboard';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
 export function TeacherDashboard() {
+  useDashboardPageHeader({
+    description: 'Track your batches, students, and content activity in one place.',
+  });
   const [data, setData] = useState<TeacherDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +40,6 @@ export function TeacherDashboard() {
   if (loading) {
     return (
       <div className="space-y-4 sm:space-y-6">
-        <div className="h-24 sm:h-28 rounded-2xl bg-slate-100 animate-pulse" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="h-24 sm:h-28 rounded-2xl bg-slate-100 animate-pulse" />
@@ -56,11 +59,6 @@ export function TeacherDashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <header className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-emerald-50 p-4 sm:p-6">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">My Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">Track your batches, students, and content activity in one place.</p>
-      </header>
-
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard title="My Batches" value={data.stats.totalBatches} tone="blue" icon={<GraduationCap className="h-5 w-5 sm:h-8 sm:w-8" />} />
         <StatCard title="Total Students" value={data.stats.totalStudents} tone="green" icon={<Users className="h-5 w-5 sm:h-8 sm:w-8" />} />

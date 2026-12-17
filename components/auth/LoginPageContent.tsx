@@ -14,7 +14,7 @@ import { AuthApiError, authApi } from '@/lib/auth';
 import { API_CODES, EMAIL_VERIFICATION, ROUTES, USER_ROLES } from '@/lib/constants';
 import { EMAIL_VERIFICATION_MESSAGES } from '@/lib/messages';
 import { Business, LoginRequest } from '@/lib/api';
-import { resolveMediaUrl } from '@/lib/resolveMediaUrl';
+import { resolveAssetUrl } from '@/lib/assets/assetUrl';
 import { toast } from 'sonner';
 
 const loginSchema = z.object({
@@ -180,7 +180,7 @@ export default function LoginPageContent({ businessSlug }: { businessSlug?: stri
         <section className="mb-8 lg:mb-0">
           {businessSlug ? (
             <Image
-              src={resolveMediaUrl(business?.logo) ?? '/logo.png'}
+              src={resolveAssetUrl(business?.logo) ?? '/logo.png'}
               alt={`${business?.instituteName ?? 'Institute'} logo`}
               width={180}
               height={100}
