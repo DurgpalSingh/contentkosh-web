@@ -12,7 +12,7 @@ interface Props {
 
 export default function SlugDashboardLayout({ children }: Props) {
     const router = useRouter();
-    const { user, business, isAuthenticated, isInitialized, isLoading, initializeAuth } = useAuthStore();
+    const { business, isAuthenticated, isInitialized, isLoading, initializeAuth } = useAuthStore();
     const params = useParams();
     const slug = params?.slug as string;
 
@@ -27,7 +27,7 @@ export default function SlugDashboardLayout({ children }: Props) {
     useEffect(() => {
         if (isInitialized) {
             if (!isAuthenticated) {
-                router.push('/login');
+                router.push(`/${slug}/login`);
             } else if (business?.slug && slug && business.slug !== slug) {
                 // Redirect to correct slug if mismatch
                 router.replace(`/${business.slug}/dashboard`);

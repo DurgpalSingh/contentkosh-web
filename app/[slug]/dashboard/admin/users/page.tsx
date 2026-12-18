@@ -275,7 +275,7 @@ const restoreScrollPosition = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-6">
           <div className="flex items-center">
@@ -288,59 +288,61 @@ const restoreScrollPosition = () => {
         </div>
       )}
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <LoadingSpinner size="lg" />
-        </div>
-      ) : users && users.length === 0 ? (
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-12 text-center">
-          <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No users found</h3>
-          <p className="text-gray-600 mb-4">There are no users in your institute yet.</p>
-          <Button
-            className="bg-blue-600 hover:bg-blue-700 text-white"
-            onClick={() => setIsAddAdminModalOpen(true)}
-          >
-            Add First user
-          </Button>
-        </div>
-      ) : (
-        <div className="bg-white shadow rounded-lg flex flex-col h-[calc(100vh-220px)]">
-          <div className="px-6 py-4 border-b border-gray-200 flex-shrink-0 space-y-4">
-            <h3 className="text-lg font-medium text-gray-900">
-              All Users ({filteredUserRows.length})
-            </h3>
-            <UsersFilterBar
-              searchQuery={searchQuery}
-              selectedRole={selectedRole}
-              roleOptions={ROLE_FILTER_OPTIONS}
-              onSearchQueryChange={setSearchQuery}
-              onRoleChange={setSelectedRole}
-            />
+      <div className="flex min-h-0 flex-1 flex-col">
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center">
+            <LoadingSpinner size="lg" />
           </div>
-          
-          <div ref={scrollRef} className="overflow-y-auto">
-            {filteredUserRows.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
-                No users match your search/filter.
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-200">
-                {filteredUserRows.map((row) => (
-                  <UserRowComponent
-                    key={row.key}
-                    user={row.user}
-                    onRowClick={() => handleRowClick(row.user)}
-                    onEdit={() => handleEditClick(row.user)}
-                    onDelete={() => handleDeleteClick(row.user)}
-                    currentUserId={user.id}
-                  />
-                ))}
-              </div>
-            )}
+        ) : users && users.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+            <Users className="mb-4 h-12 w-12 text-gray-400" />
+            <h3 className="mb-2 text-lg font-medium text-gray-900">No users found</h3>
+            <p className="mb-4 text-gray-600">There are no users in your institute yet.</p>
+            <Button
+              className="bg-blue-600 text-white hover:bg-blue-700"
+              onClick={() => setIsAddAdminModalOpen(true)}
+            >
+              Add First user
+            </Button>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex-shrink-0 space-y-4 border-b border-gray-200 px-6 py-4">
+              <h3 className="text-lg font-medium text-gray-900">
+                All Users ({filteredUserRows.length})
+              </h3>
+              <UsersFilterBar
+                searchQuery={searchQuery}
+                selectedRole={selectedRole}
+                roleOptions={ROLE_FILTER_OPTIONS}
+                onSearchQueryChange={setSearchQuery}
+                onRoleChange={setSelectedRole}
+              />
+            </div>
+
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              {filteredUserRows.length === 0 ? (
+                <div className="p-8 text-center text-gray-500">
+                  No users match your search/filter.
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-200">
+                  {filteredUserRows.map((row) => (
+                    <UserRowComponent
+                      key={row.key}
+                      user={row.user}
+                      onRowClick={() => handleRowClick(row.user)}
+                      onEdit={() => handleEditClick(row.user)}
+                      onDelete={() => handleDeleteClick(row.user)}
+                      currentUserId={user.id}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Modals */}
       {business?.id && (

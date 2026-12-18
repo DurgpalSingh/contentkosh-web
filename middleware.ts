@@ -28,9 +28,18 @@ function isProtectedSuperAdminPath(pathname: string): boolean {
   return pathname === ROUTES.SUPERADMIN.ROOT || pathname.startsWith(`${ROUTES.SUPERADMIN.ROOT}/`);
 }
 
+function getBusinessSlugFromLoginPath(pathname: string): string | null {
+  return pathname.match(/^\/([^/]+)\/login$/)?.[1] ?? null;
+}
+
+function getBusinessSlugFromDashboardPath(pathname: string): string | null {
+  return pathname.match(/^\/([^/]+)\/dashboard(?:\/|$)/)?.[1] ?? null;
+}
+
 function getLoginRedirectResponse(request: NextRequest): NextResponse {
   const loginUrl = request.nextUrl.clone();
-  loginUrl.pathname = ROUTES.LOGIN;
+  const businessSlug = getBusinessSlugFromDashboardPath(request.nextUrl.pathname);
+  loginUrl.pathname = businessSlug ? `/${businessSlug}/login` : ROUTES.LOGIN;
   loginUrl.search = '';
   loginUrl.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
   return NextResponse.redirect(loginUrl);
@@ -61,7 +70,8 @@ export function middleware(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   const isSuperAdminPath = isProtectedSuperAdminPath(pathname);
   const isProtectedPath = isProtectedDashboardPath(pathname) || isSuperAdminPath;
-  const isAuthPath = AUTH_PATHS.has(pathname);
+  const businessLoginSlug = getBusinessSlugFromLoginPath(pathname);
+  const isAuthPath = AUTH_PATHS.has(pathname) || businessLoginSlug !== null;
 
   if (!isProtectedPath && !isAuthPath) return NextResponse.next();
 
@@ -96,7 +106,11 @@ export function middleware(request: NextRequest): NextResponse {
   if (isAuthPath && isAuthenticated) {
     const userRole = getUserRoleFromCookies(request);
     const landingUrl = request.nextUrl.clone();
-    landingUrl.pathname = userRole === USER_ROLES.SUPERADMIN ? ROUTES.SUPERADMIN.ROOT : ROUTES.DASHBOARD;
+    landingUrl.pathname = userRole === USER_ROLES.SUPERADMIN
+      ? ROUTES.SUPERADMIN.ROOT
+      : businessLoginSlug
+        ? `/${businessLoginSlug}/dashboard`
+        : ROUTES.DASHBOARD;
     landingUrl.search = '';
     return NextResponse.redirect(landingUrl);
   }
@@ -111,6 +125,7 @@ export const config = {
   matcher: [
     '/:slug/dashboard',
     '/:slug/dashboard/:path*',
+    '/:slug/login',
     '/dashboard',
     '/dashboard/:path*',
     '/superadmin',

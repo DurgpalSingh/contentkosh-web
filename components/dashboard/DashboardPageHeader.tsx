@@ -12,6 +12,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 export type DashboardPageHeaderConfig = {
+  title?: string;
   description?: string;
   action?: {
     label: string;
@@ -40,7 +41,7 @@ export function DashboardPageHeaderProvider({
   );
 }
 
-export function useDashboardPageHeader({ description, action }: DashboardPageHeaderConfig = {}) {
+export function useDashboardPageHeader({ title, description, action }: DashboardPageHeaderConfig = {}) {
   const context = useContext(DashboardPageHeaderContext);
   const actionRef = useRef(action);
   actionRef.current = action;
@@ -55,9 +56,10 @@ export function useDashboardPageHeader({ description, action }: DashboardPageHea
 
   useEffect(() => {
     context.setHeader({
+      title,
       description,
       action: label ? { label, icon, disabled, onClick: handleAction } : undefined,
     });
     return () => context.setHeader(null);
-  }, [context, description, disabled, handleAction, icon, label]);
+  }, [context, description, disabled, handleAction, icon, label, title]);
 }
