@@ -67,8 +67,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     return item;
   });
   const handleLogout = async () => {
+    const businessSlug =
+      business?.slug ?? pathname?.match(/^\/([^/]+)\/dashboard(?:\/|$)/)?.[1];
+    const loginPath = businessSlug ? `/${businessSlug}/login` : '/login';
     await logout();
-    router.push('/login');
+    router.replace(loginPath);
   };
 
   const isActiveLink = (href: string) => {
@@ -253,7 +256,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </Button>
             <div className="min-w-0 py-2">
               <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
-                {currentPage?.name ?? routeTitle ?? displayName}
+                {pageHeader?.title ?? currentPage?.name ?? routeTitle ?? displayName}
               </h1>
               {pageHeader?.description ? (
                 <p className="hidden truncate text-xs text-slate-500 sm:block">
@@ -282,8 +285,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </div>
 
         {/* Page content */}
-        <main className="flex-1 bg-slate-50/60 py-6">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <main className="flex flex-1 flex-col bg-slate-50/60 py-6">
+          <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
             {children}
           </div>
         </main>

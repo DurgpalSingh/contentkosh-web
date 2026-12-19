@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.58] - Heading and login page issue fixes
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-17
+
+### Changed
+  - fixed heading issue in dashboard and subject view page.
+  - fixed login page redirection issue and logo issue.
+---
 ## Version [1.2.57] - pdf viewer heading arrow for drop down
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-15
 

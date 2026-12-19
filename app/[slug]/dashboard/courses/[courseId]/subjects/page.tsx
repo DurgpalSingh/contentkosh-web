@@ -14,6 +14,7 @@ import { SubjectGridCard } from '@/components/dashboard/courses/subjects/Subject
 import { USER_ROLES } from '@/lib/constants';
 import { EmptyState } from '@/components/common/EmptyState';
 import { toast } from 'sonner';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 export default function CourseSubjectsPage() {
   const params = useParams();
@@ -68,7 +69,15 @@ export default function CourseSubjectsPage() {
     if (examId && courseId) fetchData();
   }, [examId, courseId, fetchData]);
 
-  const handleAdd = () => setIsAddOpen(true);
+  const handleAdd = useCallback(() => setIsAddOpen(true), []);
+
+  useDashboardPageHeader({
+    title: 'Subjects',
+    description: course?.name ? `Subjects in ${course.name}` : 'Manage subjects for this course',
+    action: isAdmin
+      ? { label: 'Add Subject', onClick: handleAdd, icon: Plus }
+      : undefined,
+  });
 
   const handleEdit = (s: Subject) => {
     setSelectedSubject(s);
@@ -110,40 +119,16 @@ export default function CourseSubjectsPage() {
   return (
     <>
       <div className="space-y-8">
-        {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="mt-1 rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
-              onClick={() => router.back()}
-              aria-label="Go back"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-
-            <div>
-              <h1 className="text-lg font-medium text-slate-500">
-                {course?.name || 'Course'}
-              </h1>
-              <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
-                Subjects
-              </h2>
-            </div>
-          </div>
-
-          {isAdmin && <Button
-            onClick={handleAdd}
-            className="inline-flex items-center gap-2 rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 transition-colors"
+        <div>
+          <Button
+            variant="ghost"
+            className="-ml-3 text-slate-500 hover:bg-white hover:text-slate-800"
+            onClick={() => router.back()}
           >
-            <Plus className="h-4 w-4" />
-            Add Subject
-          </Button>}
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back
+          </Button>
         </div>
-
-        {/* Divider */}
-        <div className="border-t border-slate-200 pt-6" />
 
         {/* Error */}
         {error && (

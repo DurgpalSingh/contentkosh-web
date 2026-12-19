@@ -7,10 +7,14 @@ import { DashboardService } from '@/lib/api';
 import { isStudentDashboardData, StudentDashboardData } from '@/lib/api/models/Dashboard';
 import { studentTestBasePath } from '@/lib/tests/studentTestCatalog';
 import { formatDateTime } from '@/lib/tests/testUiMappers';
+import { useDashboardPageHeader } from '@/components/dashboard/DashboardPageHeader';
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
 export function StudentDashboard() {
+  useDashboardPageHeader({
+    description: 'Your batches, content updates, and announcements in a single view.',
+  });
   const params = useParams();
   const router = useRouter();
   const slug = params.slug as string;
@@ -63,7 +67,6 @@ export function StudentDashboard() {
   if (loading) {
     return (
       <div className="space-y-4 sm:space-y-6">
-        <div className="h-24 sm:h-28 rounded-2xl bg-slate-100 animate-pulse" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="h-24 sm:h-28 rounded-2xl bg-slate-100 animate-pulse" />
@@ -83,11 +86,6 @@ export function StudentDashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <header className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-cyan-50 p-4 sm:p-6">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">My Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">Your batches, content updates, and announcements in a single view.</p>
-      </header>
-
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard title="Enrolled Batches" value={data.stats.enrolledBatches} tone="blue" icon={<GraduationCap className="h-5 w-5 sm:h-8 sm:w-8" />} />
         <StatCard title="Available Content" value={data.stats.totalContent} tone="green" icon={<BookOpen className="h-5 w-5 sm:h-8 sm:w-8" />} />
