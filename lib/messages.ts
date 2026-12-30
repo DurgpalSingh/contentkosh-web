@@ -14,6 +14,7 @@ export const EMAIL_VERIFICATION_MESSAGES = {
   RESEND_SENDING: 'Sending...',
   RESEND_COOLDOWN: (seconds: number): string => `Resend in ${seconds}s`,
   RESEND_SUCCESS: 'If the account exists, a new link has been sent. It is valid for 2 minutes.',
+  RESEND_ALREADY_VERIFIED: 'This email is already verified. You no longer need a verification link.',
   RESEND_FAILED: 'Could not resend the email. Please try again.',
   RESEND_PAGE_TITLE: 'Resend verification email',
   RESEND_PAGE_BODY: 'Enter the email you signed up with and we will send you a new verification link.',

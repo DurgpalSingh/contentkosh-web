@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { AuthApiError, authApi } from '@/lib/auth';
 import { API_CODES, EMAIL_VERIFICATION, RESEND_REASONS, ROUTES, type ResendReason } from '@/lib/constants';
 import { EMAIL_VERIFICATION_MESSAGES } from '@/lib/messages';
+import { markPendingEmailVerifiedLocally } from '@/lib/emailVerificationStatus';
 
 type VerifyState =
   | { status: 'verifying' }
@@ -43,6 +44,9 @@ export default function VerifyEmailPage() {
 
       try {
         const result = await authApi.verifyEmail(token);
+        await markPendingEmailVerifiedLocally().catch((error: unknown) => {
+          console.error('Unable to save verified email status in this browser:', error);
+        });
 
         if (result.alreadyVerified) {
           setState({ status: 'already-verified' });

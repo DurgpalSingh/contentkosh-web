@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.59] - bussines login screen ui and reset verify mail fix
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-23
+
+### changed
+  - bussiness login screen ui improved for better user experience.
+  - fixed reset verify mail issue, now user can reset his email verification link.
+---
 ## Version [1.2.58] - Heading and login page issue fixes
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-17
 
