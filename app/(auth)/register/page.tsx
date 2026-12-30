@@ -13,6 +13,7 @@ import { EMAIL_VERIFICATION, ROUTES } from '@/lib/constants';
 import { EMAIL_VERIFICATION_MESSAGES } from '@/lib/messages';
 import { RegisterRequest, BusinessService } from '@/lib/api';
 import { ResendVerificationButton } from '@/components/auth/ResendVerificationButton';
+import { rememberPendingEmailVerification } from '@/lib/emailVerificationStatus';
 
 const passwordSchema = z.string()
   .min(8, 'Password must be at least 8 characters')
@@ -236,6 +237,9 @@ export default function RegisterPage() {
       const response = await authApi.register(registerData);
 
       if (response.user) {
+        await rememberPendingEmailVerification(data.email).catch((storageError: unknown) => {
+          console.error('Unable to save pending verification status in this browser:', storageError);
+        });
         setRegistration({ email: data.email, emailSent: response.emailSent });
       } else {
         setError('Invalid response from server');

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { authApi } from '@/lib/auth';
 import { EMAIL_VERIFICATION } from '@/lib/constants';
 import { EMAIL_VERIFICATION_MESSAGES } from '@/lib/messages';
+import { getVerifiedEmailMarkerKey, isEmailVerifiedLocally } from '@/lib/emailVerificationStatus';
 
 const TICK_MS = 1000;
 
@@ -23,6 +24,43 @@ export function ResendVerificationButton({
   const [cooldown, setCooldown] = useState(initialCooldownSeconds);
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; isError: boolean } | null>(null);
+  const [verificationStatus, setVerificationStatus] = useState<'checking' | 'pending' | 'verified'>('checking');
+
+  useEffect(() => {
+    let active = true;
+    let markerKey: string | undefined;
+
+    const checkVerification = async () => {
+      if (!email.trim()) {
+        setVerificationStatus('pending');
+        return;
+      }
+
+      setVerificationStatus('checking');
+      try {
+        markerKey = await getVerifiedEmailMarkerKey(email);
+        const isVerified = await isEmailVerifiedLocally(email);
+        if (active) setVerificationStatus(isVerified ? 'verified' : 'pending');
+      } catch (error) {
+        console.error('Unable to check local email verification status:', error);
+        if (active) setVerificationStatus('pending');
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === markerKey) {
+        setVerificationStatus(event.newValue ? 'verified' : 'pending');
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    void checkVerification();
+
+    return () => {
+      active = false;
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [email]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -53,12 +91,20 @@ export function ResendVerificationButton({
       ? EMAIL_VERIFICATION_MESSAGES.RESEND_COOLDOWN(cooldown)
       : EMAIL_VERIFICATION_MESSAGES.RESEND_BUTTON;
 
+  if (verificationStatus === 'verified') {
+    return (
+      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+        {EMAIL_VERIFICATION_MESSAGES.RESEND_ALREADY_VERIFIED}
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <Button
         type="button"
         onClick={handleResend}
-        disabled={disabled || isSending || cooldown > 0 || !email.trim()}
+        disabled={disabled || verificationStatus === 'checking' || isSending || cooldown > 0 || !email.trim()}
         className="w-full rounded-xl bg-slate-900 py-2.5 text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {label}

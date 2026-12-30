@@ -164,7 +164,7 @@ export default function LoginPageContent({ businessSlug }: { businessSlug?: stri
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8 flex items-center">
+    <div className="flex min-h-screen items-center bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
       {isRedirecting && (
         <div
           className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-white/95"
@@ -176,38 +176,60 @@ export default function LoginPageContent({ businessSlug }: { businessSlug?: stri
           <p className="text-sm font-medium text-slate-700">Login successful. Redirecting...</p>
         </div>
       )}
-      <div className="mx-auto grid w-full max-w-5xl gap-8 lg:grid-cols-2 lg:items-center">
+      <div
+        className={`mx-auto grid w-full gap-8 lg:items-center ${
+          businessSlug
+            ? 'max-w-6xl lg:grid-cols-[1.05fr_0.95fr] lg:gap-12'
+            : 'max-w-5xl lg:grid-cols-2'
+        }`}
+      >
         <section className="mb-8 lg:mb-0">
           {businessSlug ? (
-            <Image
-              src={resolveAssetUrl(business?.logo) ?? '/logo.png'}
-              alt={`${business?.instituteName ?? 'Institute'} logo`}
-              width={180}
-              height={100}
-              unoptimized
-              className="h-16 w-auto object-contain"
-            />
+            <div className="flex flex-col items-start">
+              <Image
+                src={resolveAssetUrl(business?.logo) ?? '/logo.png'}
+                alt={`${business?.instituteName ?? 'Institute'} logo`}
+                width={180}
+                height={100}
+                unoptimized
+                className="h-24 w-auto shrink-0 object-contain"
+              />
+              <h1 className="mt-3 max-w-xl break-words text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+                {business?.instituteName || 'Sign in to your institute'}
+              </h1>
+              {business?.tagline && (
+                <p className="mt-1 max-w-lg text-sm leading-6 text-slate-600 sm:text-base">{business.tagline}</p>
+              )}
+            </div>
           ) : (
-            <Image
-              src="/logo.png"
-              alt="Logo"
-              width={180}
-              height={100}
-              className="h-16 w-auto"
-              priority
-            />
-          )}
-          <h1 className="mt-4 text-4xl font-bold leading-tight text-slate-900">
-            {businessSlug ? business?.instituteName || 'Sign in to your institute' : 'Login and Continue Manage Your Pathway of Growth.'}
-          </h1>
-          {businessSlug && business?.tagline && (
-            <p className="mt-2 text-lg text-slate-600">{business.tagline}</p>
+            <div>
+              <Image
+                src="/logo.png"
+                alt="Logo"
+                width={180}
+                height={100}
+                className="h-16 w-auto"
+                priority
+              />
+              <h1 className="mt-4 text-4xl font-bold leading-tight text-slate-900">
+                Login and Continue Manage Your Pathway of Growth.
+              </h1>
+            </div>
           )}
         </section>
 
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div
+          className={`w-full p-6 sm:p-8 ${
+            businessSlug
+              ? 'rounded-3xl border border-white bg-white/95 shadow-xl shadow-slate-200/60 lg:p-10'
+              : 'rounded-2xl border border-slate-200 bg-white shadow-sm'
+          }`}
+        >
           <div className="mb-6">
-            <h2 className="text-2xl font-semibold text-slate-900">Sign in</h2>
+            <h2 className={`text-2xl font-semibold text-slate-900 ${businessSlug ? 'tracking-tight' : ''}`}>Sign in</h2>
+            {businessSlug && (
+              <p className="mt-1 text-sm text-slate-600">Use your institute account to continue.</p>
+            )}
             {!businessSlug && (
               <p className="mt-1 text-sm text-slate-600">
                 New here?{' '}
@@ -312,7 +334,9 @@ export default function LoginPageContent({ businessSlug }: { businessSlug?: stri
               type="submit"
               disabled={isLoading || isRedirecting}
               aria-busy={isLoading || isRedirecting}
-              className="w-full rounded-xl bg-slate-900 py-2.5 text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className={`w-full rounded-xl py-3 text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                businessSlug ? 'bg-cyan-700 hover:bg-cyan-800' : 'bg-slate-900 hover:bg-slate-800'
+              }`}
             >
               {isLoading ? 'Signing in...' : 'Sign in'}
             </Button>
