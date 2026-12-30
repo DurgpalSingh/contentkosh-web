@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## Version [1.2.60] - content pdf highlight select and change color and comment.
+**P.R Raised by** : shubh404-SE on **Date** : 2026-12-30
+
+### changes
+  - added a new feature to select and highlight content pdf in content view page, now user can select text in pdf and highlight it with different colors and also can add comment to the highlighted text.
+---
 ## Version [1.2.59] - bussines login screen ui and reset verify mail fix
 **P.R Raised by** : shubh404-SE on **Date** : 2026-12-23
 
